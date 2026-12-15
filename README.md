@@ -45,3 +45,5 @@ python3 Tools/release.py --notes notes.txt --publish
 ```
 
 The publisher checks the ZIP by extracting it, signs the archive and feed, compares uploaded digests, publishes the release and pushes the feed. Keep the prior published app on disk to generate a delta. If a push fails after publication, inspect .cache/public and retry its push before starting another release. GitHub can cache the previous feed for several minutes.
+
+After publishing, run `python3 Tools/verify-release.py` to check the exact public URL used by Ceramic. It waits for GitHub caching, then verifies the signed feed, build number, public archive size and Sparkle signature without GitHub login.

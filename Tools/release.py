@@ -106,6 +106,9 @@ def enclose(parent, path, extra):
 
 
 archive = folder / ("Ceramic-" + tag[1:] + ".zip")
+requirement = sp.check_output(["codesign", "-dr", "-", app], stderr=sp.STDOUT, text=True)
+require('identifier "local.desktop.voice" and certificate leaf = H"25d9965739f199dccaf40ec432dee159fe97c60d"'
+        in requirement, "Unexpected Ceramic signing identity. Review CUTOVER.md before changing signers.")
 expected = identity(app)
 with tempfile.TemporaryDirectory() as temp:
     if not archive.exists():
