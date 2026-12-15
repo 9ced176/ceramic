@@ -114,9 +114,24 @@ struct Endpointer {
     private var buffer: [Float] = []
     private var lead: [Float] = []
     private var sentence: [Float] = []
+    // Expose a bounded view of the current phrase for display only. Endpointing
+    // and the final recognition pass always use the original samples.
+    var phraseSamples: Int { sentence.count }
+    var captionSamples: [Float] { Array(sentence.suffix(CaptionCadence.window)) }
     private var overlong = false
     private let limit = 16_000 * 90
     init(model: VadManager) { self.model = model }
+
+    // Continuous prose can outlast the assistant command limit. Retain
+    // every sample and keep the detector running across bounded decodes.
+    mutating func takeLongPhrase() -> [Float]? {
+        guard sentence.count >= 60 * Recording.rate else { return nil }
+        let cut = Recording.breakPoint(in: sentence, forced: true) ?? sentence.count
+        let part = Array(sentence.prefix(cut))
+        sentence.removeFirst(cut)
+        return part
+    }
+    func remainder() -> [Float] { sentence.isEmpty ? [] : sentence + buffer }
 
     mutating func feed(_ samples: [Float]) async throws -> [Output] {
         buffer.append(contentsOf: samples)

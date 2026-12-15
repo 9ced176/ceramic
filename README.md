@@ -4,7 +4,7 @@ Ceramic is a menu bar app for dictation, hands-free conversation and desktop con
 
 ## Build a local test copy
 
-Use a Swift 6.2 toolchain, Python 3 and an existing asset directory matching [PROVENANCE.md](PROVENANCE.md). Set VOICE_ASSETS to its absolute path. Assets are external build inputs. The finished app contains the private interpreter and a pinned model inventory. Download speech and vision in Settings → Models before running offline model probes. To seed from a pre-111 bundle, run `python3 Tools/model-store.py migrate /path/to/Ceramic.app/Contents/Resources/Assets` before replacing it.
+Use a Swift 6.2 toolchain, Python 3 and an existing asset directory matching [PROVENANCE.md](PROVENANCE.md). Set VOICE_ASSETS to its absolute path. Assets are external build inputs. The finished app contains the private interpreter, all pinned speech files and a pinned model inventory. Only the optional Dexter probe needs prior setup in Settings → Models on macOS 27 or later. The speech probes deny access to downloaded models. To seed from a pre-111 bundle, run `python3 Tools/model-store.py migrate /path/to/Ceramic.app/Contents/Resources/Assets` before replacing it.
 
 ```sh
 swift package resolve

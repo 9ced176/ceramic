@@ -358,6 +358,9 @@ struct AudioLoopTests {
         rig.h.planner.pause = true
         rig.h.planner.steps = [.launch(project: "Studio", tasks: Harness.batch)]
         rig.model.handle(.start(.doubleTap))
+        // The fixture is message prose. Select commands explicitly for this planner interruption test.
+        try rig.synthesize("Command mode.")
+        try await rig.settle({ rig.model.doubleTap.commands }, "command mode not selected")
         try await rig.speak("clean") { rig.model.busy && !rig.h.planner.requests.isEmpty }
         try await rig.speak("cancel") { rig.model.feedback?.title == "Cancelled." }
         #expect(rig.h.t3.started.isEmpty && rig.model.approval == nil)

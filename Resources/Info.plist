@@ -13,9 +13,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.2</string>
+	<string>1.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>113</string>
+	<string>115</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>
@@ -24,6 +24,10 @@
 	<true/>
 	<key>NSAccessibilityUsageDescription</key>
 	<string>control this Mac to insert dictation and operate controls you request.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>create and edit an unsent draft in Mail when you ask.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>find one matching address on this Mac for a new Mail draft you request. You can decline and fill in the address yourself.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSInputMonitoringUsageDescription</key>

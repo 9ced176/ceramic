@@ -1,12 +1,20 @@
 # Getting started with Ceramic
 
-Open Ceramic.app and choose Settings from the celadon and white orb in the menu bar. Allow Ceramic to use the microphone. In System Settings → Privacy & Security → Accessibility, allow Ceramic to control this Mac. In Settings → Models, download speech for local recognition. Vision is optional. Try the practice field before dictating in another app. If shortcuts remain unavailable, allow Input Monitoring. Screen Recording is optional for visual assistance.
+Open Ceramic.app and choose Settings from the celadon and white orb in the menu bar. Allow Ceramic to use the microphone. In System Settings → Privacy & Security → Accessibility, allow Ceramic to control this Mac. Speech recognition is included and runs on this Mac. The optional Dexter model requires macOS 27 or later. Try the practice field before dictating in another app. If shortcuts remain unavailable, allow Input Monitoring. Screen Recording is optional for visual assistance.
 
-Hold Control + Option in a text field to dictate. Release to insert once. Double-tap for hands-free conversation. Hold Control + Option + C to give a command, press Control + Option + D to start or finish extended dictation, or press Control + Option + K to type a request. Press Escape twice to stop. Check the current app before repeating any action.
+Hold Control + Option in a text field to dictate. Release to insert once. Double-tap for hands-free dictation or commands. Hold Control + Option + C to give a command, press Control + Option + D to start or finish extended dictation, or press Control + Option + K to type a request. Press Escape twice to stop. Check the current app before repeating any action.
 
 Choose Guide for instructions, or Background for control. Restrict the app scope to limit access. Dictation is local. Optional planning can share your command and relevant session context through Codex. Cloud vision can share a window image if enabled. Connected mail and coding tasks use the corresponding services.
 
 Review the destination and exact details of a request before approving it. If a request is unexpected, cancel. Commands such as “Find the latest email from Morgan” and “List the threads” use the linked services. A queued message does not confirm delivery. Turn off external desktop requests under Connections when unused.
+
+## Choosing by voice
+
+Double-tap Control + Option and speak. Ceramic uses local speech recognition, text-field focus, familiar command patterns and, when available, Apple’s on-device language model. If asked, say “dictation” or “command” to use your original words. “Cancel” drops the choice. A pending review or question still takes priority.
+
+In a writable field, start a message naturally, or say “start dictation” first to force writing. Check the orb for “Dictating.” Pauses and command-like sentences stay in the draft. Say “scratch that” separately to remove the last sentence, then dictate its replacement. “Finish dictation” inserts once and keeps listening for commands. Double-tap again or say “stop listening” to insert and end. “Cancel dictation” discards the draft. These standalone phrases are reserved. Use held or locked dictation for fully literal text.
+
+Say “command mode” to choose commands explicitly. Once giving commands, say “start dictation” in a field to switch back. The initial decision stays local. Commands can still use your configured planner.
 
 ## Hands-free control
 
@@ -32,6 +40,22 @@ Ceramic tries the edit once. In web editors it temporarily puts the text on this
 
 In Dictation, automatic learning uses app names as hints and checks the same focused field for a single spelling correction for up to 15 seconds after a verified edit. It is on by default. You can turn it off, forget an entry or clear all 64 possible learned words. Custom spellings take priority. Automatic learning never edits your list of custom spellings.
 
+## Try a conversation
+
+Open Settings → Commands for the examples. Select Background and Whole Screen to move between apps. Double-tap Control + Option and wait for the orb. The glass caption follows your voice. Say one request at a time and wait for spoken replies to finish.
+
+1. Ask “Are the Knicks playing tonight?” and “What was the score last night?” If they had the night off, ask “What was the Knicks score?” for their last completed game. Ceramic requests the team’s public NBA schedule from ESPN using its numeric ID. Results and tipoff times change with the schedule and use Eastern time.
+2. Say “Pull that up in Safari” and then “Make that full screen.” Ceramic checks the game and window again before changing it. To change an unrelated window, say “Enter full screen.”
+3. Say “Open Apple Music”, “Play some music”, then “Pause it.” Music needs a playable item in the queue or library. A specific track depends on what you have selected.
+4. Say “Draft an email to Morgan asking if they want to watch the next game.” Use your own contact. Try “Put the time in there too” and “And ask if I should order pizza.” You can also ask for tomorrow’s game when one is scheduled.
+5. Say “Stop listening” when you’re done. “Lock my screen” actually locks the Mac in Background mode.
+
+### New messages
+
+To dictate a new message, say “Draft an email to Morgan saying I’ll be there at seven.” Set up Apple Mail first. macOS may ask for Contacts and permission to control Mail. Names are checked locally. If a name is ambiguous or Contacts access is unavailable, say “use” followed by a full name or a single address, such as “morgan at example dot com”. Say “cancel” to leave the address blank.
+
+Keep the same compose window in front while making voice edits. Ceramic checks the draft before writing. If Mail is unavailable, the card can hold a local copy. Say “show my draft” to bring it back during the session. Check Mail before copying to avoid duplicates. New Apple Mail drafts stay unsent. Sending a reply through Superhuman has a separate review.
+
 ## Playback
 
 Say “Play music” or “Pause music” as a command. Background mode uses Apple Music’s Controls menu. Guide shows the steps. Hold in a text field to write those words instead. With planning enabled, Ceramic can prepare a private, single-use Codex connection while you speak a command. Preparation sends no speech or transcript and expires after 30 seconds. When Ceramic cannot identify the field, a hold accepts a limited set of local commands including app launches, playback, opening Downloads, scrolling, back and forward navigation and explicit desktop changes. Shortcuts may require review. Other speech stays local for recovery.
@@ -52,4 +76,4 @@ After finding a message, say “Read it to me.” After drafting a reply, say �
 
 Use the Ceramic menu → Software Updates → Check for Updates. Daily checks are on by default. Stable includes regular releases. Beta also includes previews. Switching back waits for a newer stable build. Install When Idle is optional and waits for recording, processing, pending reviews, recovery and model downloads to finish. A downloaded update can also finish on quit.
 
-Updates are verified with Sparkle signatures. Ceramic contacts GitHub to check the update feed and fetch releases. Model downloads use pinned Hugging Face URLs, are checked against SHA-256 digests and stay in Application Support until the model inventory changes.
+Updates are verified with Sparkle signatures. Ceramic contacts GitHub to check the update feed and fetch releases. Optional model downloads use pinned Hugging Face URLs, are checked against SHA-256 digests and stay in Application Support until the model inventory changes.

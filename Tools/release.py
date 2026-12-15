@@ -66,7 +66,7 @@ require(metadata["CFBundleIdentifier"] == account and metadata["SURequireSignedF
         and metadata["SUVerifyUpdateBeforeExtraction"], "Wrong package or missing signature checks")
 require(run(tools / "generate_keys", "--account", account, "-p") == metadata["SUPublicEDKey"],
         "Wrong Keychain account")
-for name, marker in [("launch", "Idle median CPU"), ("tests", "✔ Test run with"),
+for name, marker in [("launch", "Isolated launch and exit verified"), ("tests", "✔ Test run with"),
                      ("models", "Offline release checks passed")]:
     require(marker in (folder / "Verification" / (name + ".log")).read_text(), "Check " + name)
 if not public.exists():

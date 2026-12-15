@@ -42,7 +42,7 @@ private struct ListeningLens: View {
                 )
                 .frame(width: diameter, height: diameter)
             }
-            .frame(width: 48, height: 48)
+            .frame(width: 56, height: 56)
         }
     }
 }
@@ -68,6 +68,7 @@ extension VoiceMode {
 struct OrbView: View {
     @ObservedObject var model: MacModel
     var fixedTime: Double? = nil
+    var availableWidth: CGFloat = 760
     var onControlsChange: () -> Void = {}
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var hoveringOrb = false
@@ -87,7 +88,7 @@ struct OrbView: View {
         case .dictate: return .dictate
         case .locked: return .locked
         case .command: return .command
-        case .assistant: return .assistant
+        case .assistant: return model.doubleTap.writing ? .dictate : .assistant
         case nil: return .dictate
         }
     }
@@ -97,9 +98,8 @@ struct OrbView: View {
     }
 
     private var diameter: CGFloat {
-        if model.approval != nil || showFeedbackCard { return 30 }
-        if appearance == .processing { return 32 }
-        return 34
+        if appearance == .locked { return 44 }
+        return 50
     }
 
     private var isRoutineTranscription: Bool {
@@ -115,8 +115,16 @@ struct OrbView: View {
         hoveringOrb && model.capturing && !showWorkingPill && (model.mode == .locked || model.mode == .assistant)
     }
 
+    private var liveCaption: String? {
+        guard model.capturing, model.approval == nil, model.recovery == nil,
+              model.feedback?.kind != .question else { return nil }
+        if !model.preview.isEmpty { return model.preview }
+        if let result = model.feedback, result.kind != .message || result.score != nil || !result.detail.isEmpty { return nil }
+        return model.finalCaption
+    }
+
     private var showFeedbackCard: Bool {
-        guard let feedback = model.feedback else { return false }
+        guard liveCaption == nil, let feedback = model.feedback else { return false }
         // Routine dictation completion is communicated purely by the orb’s completion animation.
         if feedback.title == "Inserted." && feedback.detail.isEmpty && feedback.approval == nil && model.recovery == nil {
             return false
@@ -126,11 +134,12 @@ struct OrbView: View {
 
     private var accessibilityTitle: String {
         if model.speaking { return "Speaking — click to quiet" }
+        if model.doubleTap.writing { return "Dictation — click to finish" }
         switch appearance {
         case .dictate: return "Dictation — click to cancel"
         case .locked: return "Locked dictation — click to finish"
         case .command: return "Command — click to cancel"
-        case .assistant: return "Assistant — click to stop"
+        case .assistant: return "Listening — say stop listening or click to stop"
         case .processing: return "Working — click to stop"
         case .done: return "Inserted"
         case .cancel: return "Canceled"
@@ -138,7 +147,9 @@ struct OrbView: View {
     }
 
     private func handleOrbTap() {
-        if model.capturing && model.mode == .locked {
+        if model.doubleTap.writing {
+            model.handle(.start(.doubleTap))
+        } else if model.capturing && model.mode == .locked {
             model.finishRecording()
         } else if model.speaking {
             model.voice.cancel()
@@ -148,7 +159,7 @@ struct OrbView: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 7) {
             // Keep the controls visible as the pointer moves through the
             // gap between the lens and the Done, Stop or Quiet button.
             VStack(spacing: 8) {
@@ -168,16 +179,13 @@ struct OrbView: View {
                 .help(accessibilityTitle)
                 .accessibilityLabel(accessibilityTitle)
 
-                if showWorkingPill, let working = model.working {
+                if liveCaption != nil {
+                    EmptyView()
+                } else if showWorkingPill, let working = model.working {
                     workingPill(working)
                 } else if showHoverControls {
                     hoverPill
-                } else if model.capturing && model.mode == .assistant && !model.settings.policy.guide {
-                    Text(model.speaking ? "Speaking" : "Listening · Say “stop”")
-                        .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(panelSurface(12))
-                } else if model.capturing && model.settings.policy.guide {
+                } else if model.capturing && model.settings.policy.guide && liveCaption == nil && !showFeedbackCard {
                     guideBadge
                 }
             }
@@ -186,26 +194,34 @@ struct OrbView: View {
             .onChange(of: showHoverControls) { _, _ in onControlsChange() }
 
             if showFeedbackCard, let feedback = model.feedback {
-                bodyCard(feedback)
+                if let score = feedback.score {
+                    ScorePanel(result: score, limit: availableWidth, snapshot: fixedTime != nil, resized: onControlsChange)
+                        .id(score)
+                        .onTapGesture { model.cancelTurn() }
+                        .accessibilityAction(named: "Dismiss") { model.cancelTurn() }
+                } else if feedback.kind == .message, feedback.detail.isEmpty, model.recovery == nil,
+                          feedback.title.count <= 94 {
+                    CaptionStrip(text: feedback.title.displaySafe, limit: availableWidth)
+                        .onTapGesture { model.cancelTurn() }
+                        .accessibilityAction(named: "Dismiss") { model.cancelTurn() }
+                } else {
+                    bodyCard(feedback)
+                }
             }
 
-            if !model.preview.isEmpty && model.capturing {
-                Text(verbatim: model.preview)
-                    .font(.system(size: 13))
-                    .shadow(color: .black.opacity(0.55), radius: 1.5, y: 1)
-                    .lineLimit(2)
-                    .truncationMode(.head)
-                    .multilineTextAlignment(.center)
-                    .frame(width: 315)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(panelSurface(17))
-                    .privacySensitive()
+            if let liveCaption {
+                CaptionStrip(text: liveCaption, limit: availableWidth)
+            }
+            if model.doubleTap.writing {
+                Text(model.doubleTap.label)
+                    .font(.system(size: 11, weight: .medium))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(panelSurface(12))
             }
         }
         .fixedSize(horizontal: true, vertical: true)
         .padding(.horizontal, 12)
-        .padding(.top, 2)
+        .padding(.top, 9)
         .padding(.bottom, 12)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
@@ -239,9 +255,8 @@ struct OrbView: View {
                     .foregroundStyle(.secondary)
                 smallButton("Done") { model.finishRecording() }
             } else if model.mode == .assistant {
-                smallButton(model.speaking ? "Quiet" : "Stop") {
-                    if model.speaking { model.voice.cancel() }
-                    else { model.stop(clear: true) }
+                smallButton(model.doubleTap.writing ? "Finish" : model.speaking ? "Quiet" : "Stop") {
+                    handleOrbTap()
                 }
             }
         }
@@ -350,6 +365,11 @@ struct OrbView: View {
                     Spacer()
                     Button(model.copyLabel) { model.copyText() }.buttonStyle(.borderedProminent)
                 }
+            } else if reply.copyableDraft != nil {
+                HStack {
+                    Spacer()
+                    Button("Copy draft") { model.copyText() }.buttonStyle(.borderedProminent)
+                }
             } else if question && model.mode != .assistant {
                 Text("Hold \(model.settings.keys.command.display) to answer or press Esc to cancel.")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
@@ -400,7 +420,7 @@ final class OrbWindow {
         guard let display = screen ?? NSScreen.screens.first(where: { $0.frame.contains(p) }) ?? NSScreen.main else { return }
         screen = display
         if host == nil {
-            let view = NSHostingView(rootView: OrbView(model: model, onControlsChange: { [weak self] in
+            let view = NSHostingView(rootView: OrbView(model: model, availableWidth: min(760, display.visibleFrame.width - 44), onControlsChange: { [weak self] in
                 DispatchQueue.main.async { [weak self] in self?.refresh() }
             }))
             view.sizingOptions = [.intrinsicContentSize]
@@ -408,6 +428,8 @@ final class OrbWindow {
             host = view
         }
         guard let host else { return }
+        let width = min(760, display.visibleFrame.width - 44)
+        if host.rootView.availableWidth != width { host.rootView.availableWidth = width }
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
         let frame = OrbLayout.frame(screen: display.frame, visible: display.visibleFrame, safeTop: display.safeAreaInsets.top,

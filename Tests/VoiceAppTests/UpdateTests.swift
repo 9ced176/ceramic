@@ -19,6 +19,11 @@ import Testing
         model.recovery = "unsaved"
         #expect(!model.canRestartForUpdate)
         model.recovery = nil
+        model.feedback = .message("Draft ready")
+        model.feedback?.copyableDraft = "Unsent"
+        #expect(!model.canRestartForUpdate)
+        model.hideResult()
+        #expect(model.canRestartForUpdate)
         model.feedback = .ask("Another question?")
         #expect(!model.canRestartForUpdate)
         model.feedback = nil

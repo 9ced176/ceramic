@@ -105,6 +105,9 @@ def benchmark(app, folder):
                 )
                 return [json.loads(line) for line in lines if line.startswith("{")]
 
+        # A fresh installation has no previously downloaded speech or VAD models.
+        normal_profile = profile
+        profile += f'\n(deny file-read* {rule(home / "Library/Application Support/DesktopVoice/Models")})'
         responses = run("--transcribe", *(str(work / f"{n}.wav") for n in names))
         records = {Path(item["file"]).stem: item for item in responses}
         require(set(records) == set(names), "Missing speech result")
@@ -150,6 +153,7 @@ def benchmark(app, folder):
         )
         require(not mismatches, f"Check speech changes in {mismatches}")
         run("--check-feedback")
+        profile = normal_profile
         run("--check-dexter")
         print(
             "Offline release checks passed with the checkout, development assets, T3, Codex and IP network unavailable."

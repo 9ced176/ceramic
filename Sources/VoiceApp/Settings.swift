@@ -54,6 +54,7 @@ struct SettingsSurface: View {
     @State var pane: SectionName
     var close: () -> Void
     @State private var choices: [AppChoice] = []
+    @State private var showWorkExamples = false
     @State private var voices: [AVSpeechSynthesisVoice] = []
     @Environment(\.colorScheme) private var scheme
     static let size = CGSize(width: 766, height: 559)
@@ -164,12 +165,14 @@ struct SettingsSurface: View {
                     let installed = visual ? model.assets.hasDexter : model.assets.hasVoice
                     HStack {
                         VStack(alignment: .leading) {
-                            Text(visual ? "Dexter vision · Optional" : "Parakeet speech · Required")
+                            Text(visual ? "Dexter vision · Optional" : "Parakeet speech")
                             Text(visual ? "4.1 GB · Find controls in images" : "603 MB · Dictation and voice commands")
                                 .font(.callout).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if installed { Label("Installed", systemImage: "checkmark.circle") }
+                        if visual && !Assets.supportsDexter {
+                            Text("Requires macOS 27").foregroundStyle(.secondary)
+                        } else if installed { Label("Installed", systemImage: "checkmark.circle") }
                         else {
                             Button("Download") { model.downloadModels(visual: visual) }
                                 .disabled(model.modelDownload != nil || model.busy || model.mode != nil)
@@ -185,14 +188,14 @@ struct SettingsSurface: View {
                     }
                 }
             } footer: {
-                Text("Files download from Hugging Face and are verified before use. They stay on this Mac across app updates. Retrying skips verified files.")
+                Text("Speech is included with Ceramic. Optional vision files download from Hugging Face, are verified before use and stay on this Mac across updates.")
             }
         }.formStyle(.grouped)
     }
 
     private var setup: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Hold \(model.settings.keys.label) in a text field to dictate, or elsewhere for a command. Double-tap \(model.settings.keys.label) to start a conversation.")
+            Text("Hold \(model.settings.keys.label) in a text field to dictate, or elsewhere for a command. Double-tap \(model.settings.keys.label) to dictate or give commands.")
                 .font(.system(size: 13)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 0) {
                 ForEach(Access.allCases.filter { $0 != .keys || (model.permissions.accessibility && !model.permissions.keys) }) { permission in
@@ -246,6 +249,7 @@ struct SettingsSurface: View {
             HStack {
                 Toggle("Open at login", isOn: Binding(get: { model.startsAtLogin }, set: model.setLogin))
                 Spacer()
+                Button("Try commands…") { pane = .examples }
                 Button("Shortcuts…") { pane = .shortcuts }
                 Button("Done") {
                     model.settings.introduced = true
@@ -259,26 +263,38 @@ struct SettingsSurface: View {
     }
 
     private var examples: some View {
-        let lines = ["Open T3.", "Start three threads in the Studio project.", "Switch to Superhuman.",
-                     "Find the latest email from Morgan about the design review.",
-                     "Give the second thread just the relevant context.", "Draft a reply saying Tuesday works for me.", "Send it."]
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("Double-tap \(model.settings.keys.label) to start. Wait for the celadon orb, then speak. Hold \(model.settings.keys.command.display) for one command in a text field.")
-                .foregroundStyle(.secondary)
-            Text("Use your own project and sender").fontWeight(.medium)
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(lines, id: \.self) { line in
-                    Text("“" + line + "”").frame(minHeight: 32)
-                    if line != lines.last { Divider() }
-                }
-            }.padding(.horizontal, 13).padding(.vertical, 3).groupSurface()
-            Text("Give each thread its own instruction. Check each review and say the exact phrase shown. The number changes each time. Say “undo send” during the one-minute delay.")
-                .foregroundStyle(.secondary)
-            Divider()
-            Text("“Show me the Preview button.”   “Scroll down.”   “Next tab.”")
-            Text("“Cancel” drops the current request. “Stop” ends the conversation. Press Esc twice to stop everything.")
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
+        let work = ["Open T3.", "Start three threads in the Studio project.", "Switch to Superhuman.",
+                    "Find the latest email from Morgan about the design review.",
+                    "Give the second thread just the relevant context.", "Draft a reply saying Tuesday works for me.", "Send it."]
+        let conversation = ["Are the Knicks playing tonight?", "What was the Knicks score?", "Pull that up in Safari.",
+                            "Make that full screen.", "Open Apple Music.", "Play some music.", "Pause it.",
+                            "Draft an email to Morgan asking if they want to watch the next game.",
+                            "Put the time in there too.", "And ask if I should order pizza?"]
+        let lines = showWorkExamples ? work : conversation
+        return VStack(alignment: .leading, spacing: 12) {
+            Picker("Examples", selection: $showWorkExamples) {
+                Text("Try a conversation").tag(false)
+                Text("T3 and Superhuman").tag(true)
+            }.pickerStyle(.segmented).labelsHidden()
+            Text("Double-tap \(model.settings.keys.label) and say one line at a time. Wait for replies to finish. Say “stop listening” to end or press Esc twice.")
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(lines, id: \.self) { line in
+                            Text("“" + line + "”").frame(minHeight: 28)
+                            if line != lines.last { Divider() }
+                        }
+                    }.padding(.horizontal, 13).padding(.vertical, 4).groupSurface()
+                    if showWorkExamples {
+                        Text("Use your own project and sender. Give each thread its own instruction. To approve, say the exact phrase shown. Say “undo send” during the one-minute delay.")
+                        Text("“Show me the Preview button.”   “Scroll down.”   “Next tab.”")
+                    } else {
+                        Text("Scores come from ESPN. Use a team with upcoming games and a contact you know. Music needs a playable queue. Apple Mail drafts stay unsent.")
+                        Text("In a text field, say “start dictation” to write, “scratch that” to remove a sentence, then “finish dictation” to return to commands.")
+                    }
+                }.foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .font(.system(size: 13)).lineSpacing(1).padding(.horizontal, 26).padding(.bottom, 17)
     }
@@ -335,7 +351,7 @@ struct SettingsSurface: View {
             Section {
                 LabeledContent("Copy recovered dictation", value: MacModel.recoverShortcut.display)
                 KeyRow(model: model, choice: .talk, title: "Hold to dictate or command")
-                LabeledContent("Start or end a conversation") { Text("Double-tap " + model.settings.keys.label) }
+                LabeledContent("Hands-free dictation or commands") { Text("Double-tap " + model.settings.keys.label) }
                 KeyRow(model: model, choice: .command, title: "Hold for a command in any app")
                 KeyRow(model: model, choice: .lock, title: "Start or finish locked dictation")
                 KeyRow(model: model, choice: .box, title: "Type a command")
@@ -397,16 +413,17 @@ struct SettingsSurface: View {
                     }
                 }.disabled(!model.settings.speak)
             } footer: {
-                Text("Pause until the reply ends before confirming. Say “cancel” to interrupt. Assistant listens locally between turns and stops after 15 quiet minutes.")
+                Text("Pause until the reply ends before confirming. Say “cancel” to interrupt. The orb stays on through pauses. Say “stop listening” to end the session.")
             }
             Section {
                 Toggle("Use Dexter for local targeting", isOn: $model.settings.policy.dexter)
+                    .disabled(!Assets.supportsDexter)
                 HStack {
                     Text("Dexter · " + model.dexterLabel).foregroundStyle(.secondary)
                     Spacer()
                     if model.testingDexter { ProgressView().controlSize(.small) }
                     Button("Test Dexter") { model.checkDexter() }
-                        .disabled(model.testingDexter || !model.settings.policy.dexter || model.mode != nil)
+                        .disabled(!model.assets.hasDexter || model.testingDexter || !model.settings.policy.dexter || model.mode != nil)
                 }
                 if !model.dexterCheck.isEmpty { Text(model.dexterCheck).font(.callout) }
             } footer: {
@@ -439,7 +456,7 @@ struct SettingsSurface: View {
             Section {
                 Toggle("Start and update T3 threads", isOn: $model.settings.policy.allowT3)
                 Toggle("Review desktop requests from T3", isOn: $model.settings.externalControl)
-                Toggle("Find and reply to Superhuman email", isOn: $model.settings.policy.allowMail)
+                Toggle("Draft in Mail and reply in Superhuman", isOn: $model.settings.policy.allowMail)
                 if model.settings.policy.allowMail {
                     LabeledContent("Mailbox") {
                         TextField("Primary account", text: $model.settings.policy.account)
@@ -454,7 +471,7 @@ struct SettingsSurface: View {
                     Button("Check Access") { model.checkIntegrations() }.disabled(model.checkingIntegration || model.mode != nil)
                 }
             } footer: {
-                Text("T3 uses its installed command line tool. Mail uses Superhuman in Codex. A send needs a separate confirmation. Each desktop request from T3 needs your click.")
+                Text("New drafts stay unsent in Apple Mail. Superhuman replies use Codex and require confirmation to send. T3 uses its command line tool. Each desktop request from T3 needs your click.")
             }
         }.formStyle(.grouped)
     }

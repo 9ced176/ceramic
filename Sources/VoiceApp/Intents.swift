@@ -30,7 +30,9 @@ struct ControlPolicy: Equatable, Codable {
     var allowT3 = true
     var allowMail = true
     func requireIntegration(for identifier: String) throws {
-        if identifier == AppNames.mail && !allowMail { throw MacIssue("Superhuman commands are disabled in Settings.") }
+        if [AppNames.mail, AppNames.appleMail].contains(identifier) && !allowMail {
+            throw MacIssue("Email commands are disabled in Settings.")
+        }
         if identifier == AppNames.t3 && !allowT3 { throw MacIssue("T3 commands are disabled in Settings.") }
     }
 }
@@ -39,6 +41,10 @@ enum AppNames {
     static let t3 = "com.t3tools.t3code"
     static let dia = "company.thebrowser.dia"
     static let mail = "com.superhuman.electron"
+    static let appleMail = "com.apple.mail"
+    static func requiresNamedControl(_ bundleID: String) -> Bool {
+        [mail, appleMail, t3].contains(bundleID)
+    }
     static func normalized(_ text: String) -> String {
         let name = text.utterance.replacing(#"^(?:the |my )"#, with: "")
         switch name.folded {
@@ -48,6 +54,7 @@ enum AppNames {
         case "calendar", "calendars": return "Calendar"
         case "chrome": return "Chrome"
         case "safari": return "Safari"
+        case "apple music": return "Music"
         case "settings", "system preferences", "system settings": return "System Settings"
         case "the finder", "finder": return "Finder"
         default: return name.replacing(#"(?: folder)? in finder$| folder$"#, with: "")
@@ -81,6 +88,7 @@ enum ShortcutAction: String, CaseIterable, Sendable {
 enum DesktopAction: Equatable, Sendable {
     case playback(Playback)
     case lockScreen
+    case fullScreen(Bool, game: URL? = nil), gamePage(URL)
     case open(String), space(right: Bool), shortcut(ShortcutAction), scroll(down: Bool)
     case target(String, pointOnly: Bool)
     case insert(String), remoteText(String), navigation(String)
@@ -88,6 +96,8 @@ enum DesktopAction: Equatable, Sendable {
         switch self {
         case .playback(let request): return request.rawValue + " music"
         case .lockScreen: return "Lock screen"
+        case .fullScreen(let enter, _): return enter ? "Enter full screen" : "Exit full screen"
+        case .gamePage: return "Open ESPN in Safari"
         case let .open(name): return "Open " + AppNames.normalized(name)
         case let .space(right): return "Move one desktop " + (right ? "right" : "left")
         case let .shortcut(key): return key.rawValue.capitalized
@@ -156,6 +166,12 @@ enum Language {
         phrase.utterance.replacing(#"^(?:please |(?:can|could|would) you (?:please )?|now[,]? )+"#, with: "")
             .replacing(#",? please$"#, with: "").trimmed
     }
+    static func conversational(_ phrase: String) -> String {
+        // Normalize only the command prefix. Literal dictation and quoted content stay intact.
+        short(phrase.replacing(#"^(?:(?:okay|ok|hey ceramic|yeah,? that['’]s the one|um|uh)[,.! ]+)+"#, with: "")
+            .replacing(#"^((?:can|could|would) you )(?:(?:uh|um)[, ]+)+"#, with: "$1"))
+    }
+
     static func planSize(_ text: String) -> PlanSize {
         text.count > 155 || text.matches(#"\b(?:threads|sessions|several|then|follow up|connect|reconnect|disconnect|remote|tailremote|screen sharing|vpn|troubleshoot|configure|set up|draft|respond|summarize|compare|research|analyze|explain)\b"#) != nil
             ? .complex : .routine
@@ -243,6 +259,10 @@ enum Language {
         if s.matches(#"^lock (?:(?:my|this|the) )?(?:screen|mac|macbook|computer)(?: now)?$"#) != nil {
             return [.desktop(.lockScreen)]
         }
+        if s.matches(#"^(?:(?:make (?:that|it|this|this window)|enter|go|switch to) )full[ -]?screen$"#) != nil {
+            return [.desktop(.fullScreen(true))]
+        }
+        if ["exit full screen", "leave full screen", "exit fullscreen"].contains(s) { return [.desktop(.fullScreen(false))] }
         if let request = Playback.parse(s) { return [.desktop(.playback(request))] }
         if let batch = batch(raw) { return [batch] }
         if let match = s.matches(#"^(?:switch|move|go) (?:to )?(?:the |one |1 )?(?:desktop|space) (?:on the |to the )?(left|right)$"#)

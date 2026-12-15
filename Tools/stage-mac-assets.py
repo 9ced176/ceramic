@@ -70,8 +70,12 @@ def stage(dest):
     subprocess.run(["python3", root / "Tools/prepare-assets.py"], check=True)
     model = tools / "dexter-model"
     pointer = dest / "Dexter"
-    # Ship only the runner and attribution. Model payloads live outside
-    # the signed app and are fetched from the pinned, hash-checked inventory.
+    # Every new installation can listen offline. The much larger optional
+    # visual checkpoint stays in Application Support across upgrades.
+    for item in json.loads((root / "Resources/Models.json").read_text()):
+        name = item["path"]
+        if name.startswith(("ultra/", "vad/")):
+            weights(tools / name, dest / name)
     copy(model / "LICENSE", dest / "Licenses/DexterModel.txt")
     copy(model / "README.md", dest / "Licenses/DexterModel.md")
     copy(root / "Tools/point.py", pointer / "point.py")

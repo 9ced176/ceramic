@@ -32,15 +32,15 @@ enum Diagnostics {
         switch mode {
         case .launch(let duration):
             let menu = app.makeMenu()
-            guard model.assets.hasVoice, model.assets.hasDexter, !model.keys.active, !model.capturing, !model.showing,
+            guard model.assets.hasVoice, model.assets.speechRoot == model.assets.root, !model.keys.active, !model.capturing, !model.showing,
                   menu.title == AppIdentity.name,
                   menu.items.contains(where: { $0.title == "Quit " + AppIdentity.name }),
                   menu.items.contains(where: { $0.title == SectionName.examples.rawValue + "…" }),
                   menu.items.contains(where: { $0.title == "Settings…" }),
-                  menu.items.contains(where: { $0.title.hasPrefix("Dexter · Ready") }) else {
+                  menu.items.contains(where: { $0.title == "Dexter · " + model.dexterLabel }) else {
                 throw MacIssue("The installed assets or native menu are incomplete.")
             }
-            print(String(format: "Isolated AppKit launch %.3f s · menu %d · local assets present · mic and input off",
+            print(String(format: "Isolated AppKit launch %.3f s · menu %d · bundled speech ready · mic and input off",
                          Timebase.now - since, menu.items.count))
             fflush(stdout)
             try await Task.sleep(for: .seconds(duration))
@@ -167,7 +167,7 @@ enum Diagnostics {
             let sample = OrbView(model: model, fixedTime: 0.06)
             let hosting = NSHostingView(rootView: sample)
             let size = hosting.fittingSize
-            guard size.width > 45, size.width < 510, size.height > 50, size.height < 630 else {
+            guard size.width > 45, size.width < 790, size.height > 50, size.height < 630 else {
                 throw MacIssue("\(name) has invalid dimensions \(size).")
             }
             print("\(name) \(Int(size.width)) × \(Int(size.height))")
@@ -184,6 +184,19 @@ enum Diagnostics {
         model.preview = ""
         model.mode = .assistant
         try await snapshot("Hands-free")
+        model.preview = "Pause it."
+        try await snapshot("Short caption")
+        model.preview = "Can you check if the Knicks are playing tonight?"
+        try await snapshot("Live caption")
+        model.preview = "Could you draft an email to Morgan and see if they would like to watch the game tomorrow?"
+        try await snapshot("Long caption")
+        model.preview = ""
+        var game = Feedback.message("Final score")
+        game.score = ScoreCard(team: "Knicks", rival: "Rockets", points: 113, opponentPoints: 107,
+                               next: "Tomorrow  ·  New Orleans at 8 PM ET")
+        model.feedback = game
+        try await snapshot("Score")
+        model.feedback = nil
         model.working = "Finding the email…"
         try await snapshot("Working")
         model.working = nil

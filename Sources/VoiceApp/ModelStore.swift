@@ -51,9 +51,17 @@ extension Assets {
             .appendingPathComponent("DesktopVoice/Models/" + ModelFile.digest($0).prefix(16))
     }
     var modelRoot: URL { root == Assets.bundled.root ? Self.store ?? root : root }
+    // Never mix two copies of a model. Fall back to the checked download
+    // directory only for a package without a complete embedded speech set.
+    private static let embeddedVoice = completeGroup(at: bundled.root, visual: false)
+    var speechRoot: URL { root != Self.bundled.root || Self.embeddedVoice ? root : modelRoot }
     var visionWeights: URL { modelRoot.appendingPathComponent("Dexter/weights") }
     func complete(visual: Bool) -> Bool {
         guard modelRoot != root else { return true }
+        if !visual && Self.embeddedVoice { return true }
+        return Self.completeGroup(at: modelRoot, visual: visual)
+    }
+    private static func completeGroup(at modelRoot: URL, visual: Bool) -> Bool {
         let group = Self.files.filter { $0.visual == visual }
         return !group.isEmpty && group.allSatisfy { item in
             let file = modelRoot.appendingPathComponent(item.path)
@@ -64,6 +72,7 @@ extension Assets {
 
 extension MacModel {
     func downloadModels(visual: Bool) {
+        guard !visual || Assets.supportsDexter else { downloadStatus = "Dexter requires macOS 27."; return }
         guard !isolated, !busy, mode == nil, modelDownload == nil, let store = Assets.store else { return }
         let files = Assets.files.filter { $0.visual == visual }
         modelDownload = Task {

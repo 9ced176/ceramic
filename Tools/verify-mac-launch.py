@@ -3,6 +3,7 @@
 
 import argparse
 import csv
+import hashlib
 import email.parser
 import json
 import os
@@ -119,7 +120,13 @@ def inventory(bundle):
         for name, _, expected in model["files"]:
             digest = identities[group+"/"+name]
             expect(len(digest)==64 and (len(expected)==40 or digest==expected), "Speech digest")
-    expect(all(not (resources / f).exists() for f in identities), "Model payload inside app")
+            source = resources / group / name
+            with source.open("rb") as data:
+                sha = hashlib.sha256()
+                for block in iter(lambda: data.read(2**20), b""):
+                    sha.update(block)
+            expect(sha.hexdigest() == digest, "Bundled speech mismatch " + name)
+    expect(not (resources / "Dexter/weights").exists(), "Optional vision model inside app")
     expect((rootPath := bundle / "Contents/Helpers/CeramicUpdater").is_file(), "Missing updater")
     expect((resources / "Licenses/Sparkle.txt").is_file(), "Missing Sparkle license")
     expect(
@@ -167,7 +174,7 @@ def verify(bundle, full=False):
     name = template["CFBundleName"]
     app = root / "MacOS" / name
     expect(bundle.name == name + ".app" and info["CFBundleExecutable"] == name and app.is_file(), "Wrong main executable")
-    for permission in ("Accessibility", "Microphone", "InputMonitoring", "ScreenCapture"):
+    for permission in ("Accessibility", "Microphone", "InputMonitoring", "ScreenCapture", "AppleEvents", "Contacts"):
         key = "NS" + permission + "UsageDescription"
         expect(info[key] == f"Allow {name} to {template[key]}", "Wrong permission text for " + permission)
     for asset in ("MenuOrb.png", "AppIcon.icns"):
@@ -190,7 +197,8 @@ def verify(bundle, full=False):
     # The release must not need the repository or development tools. This
     # profile is an additional assertion. No modifications to system settings.
     profile = f'''(version 1)(allow default)
-        (deny file-read* (subpath "{ROOT}") (subpath "{Path.home()}/.codex") (subpath "{Path.home()}/.t3"))
+        (deny file-read* (subpath "{Path.home()}/Library/Application Support/DesktopVoice/Models")
+                         (subpath "{ROOT}") (subpath "{Path.home()}/.codex") (subpath "{Path.home()}/.t3"))
         (deny network-outbound)(allow network-outbound (remote unix-socket))
         (deny network-inbound)(allow network-inbound (local unix-socket))'''
     with tempfile.TemporaryDirectory(prefix="voice-isolated-") as work:
@@ -213,6 +221,7 @@ def verify(bundle, full=False):
                 )
                 expect("Isolated launch passed" in line(process, 12), "Unexpected activity at idle")
                 expect(process.wait(timeout=5) == 0, "Unexpected app exit")
+                print("Isolated launch and exit verified", flush=True)
             finally:
                 if process.poll() is None:
                     process.terminate()

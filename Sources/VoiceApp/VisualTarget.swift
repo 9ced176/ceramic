@@ -65,6 +65,19 @@ extension AXNode {
     }
 }
 
+extension Mapping {
+    // OCR and the target are in image pixels. On a Retina mirrored Home
+    // Screen, an icon can be just above its unique caption in Mac points.
+    func agreesWithLabel(_ text: CGRect, at point: CGPoint, appID: String) -> Bool {
+        guard !text.isEmpty else { return false }
+        if text.insetBy(dx: -28, dy: -18).contains(point) { return true }
+        guard appID == "com.apple.ScreenContinuity", display.heightPt > 0, shotH > 0,
+              point.x >= text.minX, point.x <= text.maxX, point.y < text.minY else { return false }
+        let gap = (text.minY - point.y) * display.heightPt / Double(shotH)
+        return gap <= 18
+    }
+}
+
 struct VisualFrame {
     let image: CGImage
     let mapping: Mapping

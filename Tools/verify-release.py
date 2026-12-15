@@ -38,14 +38,21 @@ with tempfile.TemporaryDirectory() as tmp:
     item = ET.parse(feed).find("channel/item")
     if item.findtext(su + "version") != build:
         raise SystemExit("Unexpected build")
-    asset = item.find("enclosure").attrib
-    archive = Path(tmp) / "Ceramic.zip"
-    download(asset["url"], archive)
-    if archive.stat().st_size != int(asset["length"]):
-        raise SystemExit("Incorrect archive size")
-    subprocess.run([*verify, archive, asset[su + "edSignature"]], check=True)
-    digest = hashlib.sha256()
-    with archive.open("rb") as stream:
-        for block in iter(lambda: stream.read(1048576), b""):
-            digest.update(block)
-    print("Verified public feed and signed ZIP", build, digest.hexdigest())
+    for enclosure in [item.find("enclosure"), *item.findall(su + "deltas/enclosure")]:
+        asset = enclosure.attrib
+        name = asset["url"].rsplit("/", 1)[-1]
+        local = folder / name
+        archive = Path(tmp) / name
+        download(asset["url"], archive)
+        if archive.stat().st_size != int(asset["length"]):
+            raise SystemExit("Incorrect archive size")
+        subprocess.run([*verify, archive, asset[su + "edSignature"]], check=True)
+        digest = hashlib.sha256()
+        with archive.open("rb") as stream, local.open("rb") as source:
+            for block in iter(lambda: stream.read(1048576), b""):
+                if source.read(len(block)) != block:
+                    raise SystemExit("Published file differs from tested release")
+                digest.update(block)
+            if source.read(1):
+                raise SystemExit("Published file is incomplete")
+        print("Verified public feed and signed asset", name, build, digest.hexdigest(), flush=True)

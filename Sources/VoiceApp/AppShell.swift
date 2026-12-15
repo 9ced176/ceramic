@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             NSApp.terminate(nil)
             return
         }
+        let firstLaunch = UserDefaults.standard.data(forKey: Preferences.key) == nil
         model.start()
         do { try beginIPC(probe: nil) } catch { ipcFailed = true }
         orb = OrbWindow(model)
@@ -96,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }.store(in: &observation)
         makeEditMenu()
         updates.start()
-        if !model.settings.introduced {
+        if !model.settings.introduced && (firstLaunch || !model.permissions.ready || !model.assets.hasVoice || !model.keyConflicts.isEmpty) {
             DispatchQueue.main.async { [weak self] in self?.showSettings(.setup) }
         }
     }

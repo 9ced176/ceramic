@@ -7,6 +7,9 @@ struct Feedback {
     var detail: String = ""
     var spoken: String? = nil
     var approval: Approval? = nil
+    var score: ScoreCard?
+    var copyableDraft: String?
+    var speechDelay: Double = 0
     var voice: String { spoken ?? title }
     static func message(_ title: String, _ detail: String = "", voice: String? = nil) -> Self {
         Self(kind: .message, title: title, detail: detail, spoken: voice)
@@ -30,6 +33,15 @@ struct SessionMemory {
     var sent: SendReceipt?
     var apps: [String] = []
     var recent: [String] = []
+    var game: GameContext?
+    var lastPlayback: Double?
+    var playAttempt: Double?
+    var requestedGamePage: (URL, Double)?
+    var letter: UnsentLetter?
+    var awaitingRecipient = false
+    var lastTeam: (team: NBAClub, when: Double)?
+    var gameLinkActive = false
+    var tonightAsked: Double?
     var context: PlanningContext {
         PlanningContext(lastProject: lastProject?.title ?? "", threads: threads.map { $0.title.abbreviated(90) },
                         selectedMail: selected != nil, hasDraft: draft != nil, previousApps: apps, recent: recent)
@@ -91,6 +103,10 @@ final class Conversation {
     private let ledger: Receipts
     private let subscription: () async -> Bool
     private let now: () -> Double
+    typealias ComposeMessage = (NewMessage, UnsentLetter?) async throws -> MessageWindow
+    var composeMessage: ComposeMessage?
+    var wallClock: () -> Date = Date.init
+    var fetchGames: ((NBAClub) async throws -> GameSchedule)?
     private var todo: [Step] = []
     private var question: Question?
     private var pending: Pending?
@@ -124,6 +140,7 @@ final class Conversation {
     }
     func interrupt(clear: Bool = false) {
         version &+= 1
+        memory.awaitingRecipient = false
         todo = []
         question = nil
         followUp = nil
@@ -218,6 +235,12 @@ final class Conversation {
             expectedPoint = nil
             let previous = followUp
             followUp = nil
+            if question != nil, NewMessage.recognizes(Language.conversational(raw)) {
+                // A new draft must never become context for a prior cloud question.
+                question = nil
+                todo = []
+                request = ""
+            }
             if let question {
                 if case .siteConsent(let advice) = question, confidence < 0.6 || (voiceBegan ?? timestamp) < advice.deadline - 90 {
                     return .ask("Share \(advice.site.host) with ChatGPT? Say “share domain” or “cancel”.")
@@ -235,7 +258,80 @@ final class Conversation {
             }
             desktop.highlight(nil)
             request = raw
-            if let followUp = mailFollowUp(raw) {
+            let command = Language.conversational(raw)
+            let date = wallClock()
+            if let game = memory.game, !(0...900).contains(date.timeIntervalSince(game.schedule.checked)) {
+                memory.game = nil
+            }
+            let music = memory.lastPlayback
+            let attempt = memory.playAttempt
+            let requestedPage = memory.requestedGamePage
+            memory.requestedGamePage = nil
+            memory.lastPlayback = nil
+            // A lyric or short background fragment can arrive after Music
+            // starts. Keep only a brief pause target, never a resume grant.
+            if let attempt, !(0...20).contains(timestamp - attempt) { memory.playAttempt = nil }
+            let gameLinkActive = memory.gameLinkActive
+            memory.gameLinkActive = false
+            let recentClub = memory.lastTeam.flatMap { (0...900).contains(timestamp - $0.when) ? $0.team : nil }
+            if let fetchGames, let query = GameQuery.parse(command, previous: recentClub) {
+                guard confidence >= 0.6 else { return .ask("Which team should I check?") }
+                let paired = query.kind == .yesterday && recentClub == query.club &&
+                    memory.tonightAsked.map { (0...9).contains(timestamp - $0) } == true
+                memory.lastTeam = (query.club, timestamp)
+                memory.tonightAsked = query.kind == .tonight ? timestamp : nil
+                CommandEvent.localRoute.record()
+                let schedule: GameSchedule
+                if let cached = memory.game?.schedule, cached.club == query.club,
+                   date.timeIntervalSince(cached.checked) < 75, GameSchedule.calendar.isDate(date, inSameDayAs: cached.checked) {
+                    schedule = cached
+                } else {
+                    memory.game = nil
+                    onProgress("Checking the \(query.club.name) schedule…")
+                    do { schedule = try await fetchGames(query.club) }
+                    catch { try check(token); return .failure("I couldn’t check ESPN’s schedule. Try again in a moment.") }
+                }
+                try check(token)
+                let game = GameContext(schedule, kind: paired ? .tonightAndYesterday : query.kind, now: date)
+                memory.game = game
+                memory.gameLinkActive = true
+                var feedback = game.reply
+                // Give the speaker a chance to add a score question before starting the voice response.
+                if query.kind == .tonight { feedback.speechDelay = 1.15 }
+                return feedback
+            } else if gameLinkActive, GameContext.safari(command) {
+                if confidence < 0.6 {
+                    memory.gameLinkActive = true
+                    return .ask("Please repeat the Safari request.")
+                }
+                guard let selected = memory.game?.selected, let page = selected.page,
+                      !command.folded.contains("box score") || selected.final else {
+                    return .message("I don’t have a verified game page for that request.")
+                }
+                CommandEvent.localRoute.record()
+                memory.requestedGamePage = (page, timestamp)
+                todo = [.desktop(.gamePage(page))]
+            } else if let (game, opened) = requestedPage, timestamp - opened < 120,
+                      command.folded.matches(#"^make (?:that|it) full[ -]?screen$"#) != nil {
+                guard confidence >= 0.6 else {
+                    memory.requestedGamePage = requestedPage
+                    return .ask("Please repeat the full-screen request.")
+                }
+                todo = [.desktop(.fullScreen(true, game: game))]
+            } else if ["pause it", "pause that", "resume it", "resume that"].contains(command.folded) {
+                let resume = command.folded.hasPrefix("resume")
+                let certain = music.map { (0...180).contains(timestamp - $0) } == true
+                let attempted = attempt.map { (0...20).contains(timestamp - $0) } == true
+                guard confidence >= 0.6, certain || (!resume && attempted) else {
+                    return .ask("Say “pause music” or “resume music” to control Apple Music.")
+                }
+                CommandEvent.localRoute.record()
+                todo = [.desktop(.playback(resume ? .play : .pause))]
+            } else if let message = try await composeLocal(command, raw: raw, confidence: confidence,
+                                                           timestamp: timestamp, policy: current, date: date, token: token) {
+                CommandEvent.localRoute.record()
+                return message
+            } else if let followUp = mailFollowUp(raw) {
                 CommandEvent.localRoute.record()
                 todo = [followUp]
             } else if let observeScreen, ScreenContext.explicit(raw) {
@@ -297,6 +393,63 @@ final class Conversation {
         policy = current
         lastTurn = now()
         return propose(review, .desktop(proposal))
+    }
+
+    func clearMailTargets() {
+        memory.selected = nil
+        memory.draft = nil
+        memory.letter = nil
+        memory.awaitingRecipient = false
+    }
+
+    func writeMessage(_ content: NewMessage, prior: UnsentLetter?, using driver: ComposeMessage,
+                      token: UInt64) async throws -> Feedback {
+        try check(token)
+        let window: MessageWindow?
+        var note: String?
+        if let prior, prior.window == nil {
+            window = nil
+        } else {
+            onProgress(prior == nil ? "Preparing an unsent draft…" : "Checking the draft…")
+            possibleEffect = "Check the draft in Mail before trying again."
+            defer { if version == token { possibleEffect = nil } }
+            do {
+                let updated = try await driver(content, prior)
+                try check(token)
+                window = updated
+            } catch {
+                try check(token)
+                if let reason = error as? DraftError {
+                    switch reason {
+                    case .privateFocus:
+                        interrupt(clear: true)
+                        return .failure("Stopped for privacy.")
+                    case .unresolvedAddress:
+                        return .ask("I left To blank. Say “use” followed by one email address, or “cancel”.")
+                    }
+                }
+                if prior != nil { throw error }
+                note = (error as? MacIssue)?.message ?? "I couldn’t verify a Mail draft."
+                window = nil
+            }
+        }
+        memory.letter = UnsentLetter(contents: content, window: window, created: prior?.created ?? now())
+        let title: String
+        if let window {
+            if window.address.isEmpty && (prior == nil || memory.awaitingRecipient) {
+                memory.awaitingRecipient = true
+                var ask = Feedback.ask(prior == nil ? "Draft ready. Which address should I use?" : "Draft updated. To is still blank.",
+                                       "Say “use” and \(content.name)’s full name or email address, or say “cancel” to leave it blank.")
+                ask.speechDelay = 1.4
+                return ask
+            }
+            memory.awaitingRecipient = false
+            title = prior == nil ? "Draft ready in Mail." : "Draft updated."
+        } else { title = note ?? "Draft updated in Ceramic." }
+        var answer = Feedback.message(title, window == nil ? content.body : "")
+        answer.copyableDraft = window == nil ? content.body : nil
+        answer.speechDelay = 1.4
+        return answer
     }
 
     private func mailFollowUp(_ raw: String) -> Step? {
@@ -616,11 +769,20 @@ final class Conversation {
                 }
                 desktop.highlight(proposal.point)
                 if let review = proposal.review { return propose(review, .desktop(proposal)) }
+                if case .playback(.play) = action, !policy.guide { memory.playAttempt = now() }
+                else { memory.playAttempt = nil }
                 let result = try await proposal.perform()
                 try check(token)
                 if let name = proposal.app { memory.visited(name) }
                 guard result.verified else { todo = []; return .unverified(result.text) }
+                if case .playback = action, !policy.guide { memory.lastPlayback = now() }
                 feedback = .message(result.text)
+                if !policy.guide {
+                    switch action {
+                    case .open, .fullScreen, .gamePage, .playback: feedback.speechDelay = 1.4
+                    default: break
+                    }
+                }
             case let .launch(project, tasks):
                 return try await chooseProject(project, tasks: tasks, token: token)
             case let .gather(project, count, tasks):
@@ -629,8 +791,7 @@ final class Conversation {
                 return gather(project, count: count, tasks: tasks)
             case .find(var query):
                 try requireMail()
-                memory.selected = nil
-                memory.draft = nil
+                clearMailTargets()
                 onProgress("Opening Superhuman…")
                 try await activate("Superhuman", token: token)
                 query.account = policy.account

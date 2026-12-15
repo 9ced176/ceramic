@@ -9,6 +9,14 @@ final class Desktop: DesktopService {
     let dexter: Dexter
     let planner: PlanningService
     private let halo = PointerHalo()
+    private var gameWindow: (page: URL, owner: ProcessIdentity, window: AXUIElement)?
+
+    private static func document(_ window: AXNode) -> URL? {
+        if let address = window.string(kAXDocumentAttribute), let url = URL(string: address), url.scheme == "https" {
+            return url
+        }
+        return ActiveSite.document(in: window)
+    }
     init(dexter: Dexter, planner: PlanningService) { self.dexter = dexter; self.planner = planner }
     func highlight(_ point: CGPoint?) { halo.show(point) }
 
@@ -60,7 +68,7 @@ final class Desktop: DesktopService {
         guard name.count <= 96, !name.contains("/"), !name.contains(":"), !name.contains("~"), !name.contains("\n")
         else { throw MacIssue("Use an installed app name or a standard Finder folder.") }
         let workspace = NSWorkspace.shared
-        let appID = ["Dia": AppNames.dia, "T3 Code (Beta)": AppNames.t3, "Superhuman": AppNames.mail, "Finder": "com.apple.finder",
+        let appID = ["Music": "com.apple.Music", "Dia": AppNames.dia, "T3 Code (Beta)": AppNames.t3, "Superhuman": AppNames.mail, "Finder": "com.apple.finder",
                      "Safari": "com.apple.Safari", "Chrome": "com.google.Chrome",
                      "System Settings": "com.apple.systempreferences"][name]
         if let appID, let url = workspace.urlForApplication(withBundleIdentifier: appID) {
@@ -182,6 +190,32 @@ final class Desktop: DesktopService {
 
     func prepare(_ action: DesktopAction, policy: ControlPolicy) async throws -> DesktopProposal {
         try Task.checkCancellation()
+        if case .gamePage(let url) = action {
+            gameWindow = nil
+            try policy.scope.require("com.apple.Safari")
+            guard url.absoluteString.matches(#"^https://www\.espn\.com/nba/(?:boxscore|game)/_/gameId/[0-9]{5,15}$"#) != nil,
+                  let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") else {
+                throw MacIssue("I can’t open that game in Safari.")
+            }
+            if policy.guide { return DesktopProposal { Outcome("Open \(url.absoluteString) in Safari.") } }
+            return DesktopProposal(app: "Safari") {
+                try Task.checkCancellation()
+                guard !FocusSnapshot.isProtectedNow() else { throw MacIssue("Stopped for privacy.") }
+                let browser = try await NSWorkspace.shared.open([url], withApplicationAt: safari, configuration: .init())
+                guard browser.bundleIdentifier == "com.apple.Safari" else { throw MacIssue("Safari didn’t open.") }
+                for _ in 0..<35 {
+                    try await Task.sleep(for: .milliseconds(90))
+                    if browser.isActive, let window = AXNode.application(pid: browser.processIdentifier).windowWithFocus {
+                        if GamePage.matches(expected: url, actual: Self.document(window)),
+                           let identity = ProcessIdentity.of(browser.processIdentifier), browser.isActive {
+                            self.gameWindow = (url, identity, window.element)
+                            return Outcome("Opened the game in Safari.")
+                        }
+                    }
+                }
+                return Outcome("I sent the game to Safari. Check that the page loaded.", verified: false)
+            }
+        }
         if case .lockScreen = action { return try ScreenLock().proposal(policy) }
         if case .playback(let request) = action { return try request.proposal(policy) }
         if case .open(let name) = action { return try open(name, policy: policy) }
@@ -194,6 +228,35 @@ final class Desktop: DesktopService {
         let appName = app.localizedName ?? identifier
         let root = AXNode.application(pid: identity.pid)
         switch action {
+        case .fullScreen(let enter, let game):
+            if policy.guide { return DesktopProposal { Outcome("Use the green window button in \(appName).") } }
+            guard let window = root.windowWithFocus else { throw MacIssue("Bring the window forward first.") }
+            return DesktopProposal(app: appName) {
+                try Task.checkCancellation()
+                try Sight.guardTarget(app, identity)
+                if let game {
+                    guard let tab = self.gameWindow, tab.page == game, tab.owner == identity,
+                          GamePage.permitsChange(bundle: identifier, sameWindow: CFEqual(tab.window, window.element),
+                                                 expected: game, actual: Self.document(window)) else {
+                        throw MacIssue("I couldn’t verify the game tab. Bring it forward, then say “enter full screen”.")
+                    }
+                }
+                guard let current = root.windowWithFocus, CFEqual(current.element, window.element),
+                      let actual = window.attr("AXFullScreen") as? Bool else {
+                    throw MacIssue("I couldn’t check this window’s full-screen state.")
+                }
+                let result = enter ? "\(appName) is full screen." : "\(appName) left full screen."
+                if actual == enter { return Outcome(result) }
+                guard window.isSettable("AXFullScreen"),
+                      window.set("AXFullScreen", enter ? kCFBooleanTrue : kCFBooleanFalse) else {
+                    throw MacIssue("This window didn’t accept the full-screen change.")
+                }
+                for _ in 0..<24 {
+                    try await Task.sleep(for: .milliseconds(80))
+                    if window.attr("AXFullScreen") as? Bool == enter { return Outcome(result) }
+                }
+                return Outcome("Check the window. I couldn’t verify the change.", verified: false)
+            }
         case .target(let name, let pointOnly):
             return try await target(name, app: app, identity: identity, policy: policy, pointOnly: policy.guide || pointOnly)
         case .remoteText(let text):
@@ -292,11 +355,11 @@ final class Desktop: DesktopService {
         let choice = TargetChoice(requested)
         let label = choice.label
         guard (1...200).contains(label.count), !label.contains("\n") else { throw MacIssue("Describe a single visible control.") }
-        if !pointOnly && (identifier == AppNames.mail || identifier == AppNames.t3) && ControlLabel.highImpact(label) {
+        if !pointOnly && AppNames.requiresNamedControl(identifier) && ControlLabel.highImpact(label) {
             throw MacIssue("Use the direct voice command to send mail or start work in T3.")
         }
         if choice.pointer || choice.grid != nil {
-            guard ![AppNames.mail, AppNames.t3].contains(identifier) else { throw MacIssue("Name the control in this app.") }
+            guard !AppNames.requiresNamedControl(identifier) else { throw MacIssue("Name the control in this app.") }
             let pointer = Displays.pointer
             let frame = try await Sight.frame(for: app, identity: identity, wholeDisplay: false)
             let location: CGPoint
@@ -336,7 +399,7 @@ final class Desktop: DesktopService {
             guard let snapshot = node.stamp else { throw MacIssue("That control disappeared.") }
             let point = snapshot.center
             if pointOnly { return DesktopProposal(point: point, app: appName) { Outcome("Here’s \(label).") } }
-            if [AppNames.mail, AppNames.t3].contains(identifier), candidates[index].names.contains(where: ControlLabel.highImpact) {
+            if AppNames.requiresNamedControl(identifier), candidates[index].names.contains(where: ControlLabel.highImpact) {
                 throw MacIssue("Use the direct voice command for this action.")
             }
             let review = choice.index == nil && candidates[index].safeWithoutReview ? nil :
@@ -373,12 +436,12 @@ final class Desktop: DesktopService {
         guard labels.count <= 1 else { throw MacIssue("I see multiple matches. Describe the row or location.") }
         var point: CGPoint?
         var method = "Dexter"
-        if policy.dexter {
+        if policy.dexter && dexter.assets.hasDexter {
             do {
                 point = try await dexter.locate("Click the \(label).", jpeg: frame.jpeg(), width: frame.width, height: frame.height)
             } catch {
                 try Task.checkCancellation()
-                if !policy.cloudVision || !policy.planner { throw error }
+                if labels.isEmpty && (!policy.cloudVision || !policy.planner) { throw error }
             }
         }
         if point == nil, let labelBox = labels.first {
@@ -399,7 +462,7 @@ final class Desktop: DesktopService {
         guard let point, safeScene.windowBounds.contains(safeScene.global(point)) else {
             throw MacIssue("I couldn’t identify “\(label)”. Try describing its position.")
         }
-        if let text = labels.first, !text.insetBy(dx: -28, dy: -18).contains(point) {
+        if let text = labels.first, !safeScene.mapping.agreesWithLabel(text, at: point, appID: identifier) {
             throw MacIssue("The label and pointer disagree. I didn’t click.")
         }
         return try marked(safeScene, point: point, label: label, method: method, app: app, identity: identity, pointOnly: pointOnly)
@@ -417,7 +480,7 @@ final class Desktop: DesktopService {
         if axHit?.insideProtectedControl == true { throw MacIssue("That control is protected.") }
         if pointOnly { return DesktopProposal(point: global, app: appName) { Outcome("Here’s the likely location of \(label).") } }
         let hitLabel = axHit?.associatedLabel ?? ""
-        if [AppNames.mail, AppNames.t3].contains(identifier), ControlLabel.highImpact(hitLabel) {
+        if AppNames.requiresNamedControl(identifier), ControlLabel.highImpact(hitLabel) {
             throw MacIssue("Use the direct voice command for this action.")
         }
         let review = Review(kind: .click, title: "Click the marked spot in \(appName)?",

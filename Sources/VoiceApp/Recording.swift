@@ -2,6 +2,30 @@ import AVFoundation
 import FluidAudio
 import Foundation
 
+/// Sample time controls caption cadence. Avoid repeated decoding of an
+/// entire long recording or letting a backlog of interim hypotheses grow.
+struct CaptionCadence {
+    static let window = 16_000 * 9
+    private var threshold = 7_040
+    private var last = -Double.infinity
+
+    mutating func due(_ count: Int, now: Double = Timebase.now) -> Bool {
+        // Bound both real-time load and the gap in decoded audio when a
+        // capture batch arrives quickly (or is replayed faster than real time).
+        guard count >= threshold, now - last >= 0.18 || count - threshold >= 6 * Recording.rate else { return false }
+        threshold = count + (count <= Self.window ? 4_160 : 7_360)
+        last = now
+        return true
+    }
+
+    static func visible(_ text: String) -> String {
+        let compact = text.displaySafe.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard compact.count > 118 else { return compact }
+        let tail = compact.suffix(116)
+        return "…" + String(tail.firstIndex(of: " ").map { tail[$0...] } ?? tail)
+    }
+}
+
 /// Grow a recording in bounded pieces. Long holds settle the previous part
 /// at a pause. A preview never writes to an editor or becomes a final result.
 struct Recording {
@@ -9,7 +33,7 @@ struct Recording {
     static let maximum = rate * 60 * 45
     private var buffer: [Float] = []
     private(set) var sampleCount = 0
-    private var nextLook = rate * 3
+    private var captions = CaptionCadence()
     private var nextBreak = rate * 50
     private var pieces: [String] = []
     private var reuse = BatchWindowReuseContext(maximumEntries: 24)
@@ -32,11 +56,10 @@ struct Recording {
         }
         return forced ? best : nil
     }
-    mutating func append(_ samples: [Float], speech: LocalSpeech, format: DictationFormat, writing: Bool) async throws -> String? {
+    mutating func append(_ samples: [Float], speech: LocalSpeech, format: DictationFormat, writing: Bool, showPreview: Bool = true) async throws -> String? {
         buffer.append(contentsOf: samples)
         sampleCount += samples.count
-        guard writing else { return nil }
-        if buffer.count >= nextBreak {
+        if writing && buffer.count >= nextBreak {
             nextBreak += Self.rate
             if let split = Self.breakPoint(in: buffer, forced: buffer.count > Self.rate * 155) {
                 let result = try await speech.transcribe(Array(buffer[..<split]), vocabulary: format.vocabulary,
@@ -44,16 +67,18 @@ struct Recording {
                 if !result.text.isEmpty { pieces.append(result.text) }
                 buffer.removeFirst(split)
                 reuse = BatchWindowReuseContext(maximumEntries: 24)
-                nextLook = Self.rate * 3
+                captions = CaptionCadence()
                 nextBreak = Self.rate * 50
                 return String(pieces.last?.suffix(94) ?? "")
             }
         }
-        if buffer.count >= nextLook {
-            nextLook += Self.rate * (buffer.count < Self.rate * 18 ? 5 : 10)
-            let preview = try await speech.transcribe(buffer, vocabulary: format.vocabulary,
-                                                      punctuation: format.spokenPunctuation, reuse: reuse)
-            return String(preview.text.suffix(94))
+        if showPreview, captions.due(buffer.count) {
+            let samples = Array(buffer.suffix(CaptionCadence.window))
+            if let preview = try? await speech.transcribe(samples, vocabulary: writing ? format.vocabulary : Vocabulary(),
+                                                          punctuation: writing && format.spokenPunctuation),
+               !preview.text.isEmpty {
+                return CaptionCadence.visible(preview.text)
+            }
         }
         return nil
     }

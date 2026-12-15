@@ -5,7 +5,7 @@ https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/tree/145b45ae6225c1623f0da38c9
 
 Parakeet Ultra Core ML by Fluid Inference, based on NVIDIA Parakeet,
 is distributed under Creative Commons Attribution 4.0 International.
-The model files download unmodified from the pinned source.
+The unmodified model files are included from the pinned source.
 https://huggingface.co/FluidInference/parakeet-ultra-coreml
 https://creativecommons.org/licenses/by/4.0/
 

@@ -42,8 +42,8 @@ struct Assets: Sendable {
     let root: URL
     static let bundled = Assets(root: (Bundle.main.resourceURL ?? Bundle.main.bundleURL)
         .appendingPathComponent("Assets", isDirectory: true))
-    var voice: URL { modelRoot.appendingPathComponent("ultra", isDirectory: true) }
-    var vad: URL { modelRoot.appendingPathComponent("vad/silero-vad-unified-256ms-v6.2.1.mlmodelc", isDirectory: true) }
+    var voice: URL { speechRoot.appendingPathComponent("ultra", isDirectory: true) }
+    var vad: URL { speechRoot.appendingPathComponent("vad/silero-vad-unified-256ms-v6.2.1.mlmodelc", isDirectory: true) }
     var dexter: URL { root.appendingPathComponent("Dexter", isDirectory: true) }
     var python: URL { dexter.appendingPathComponent("bin/python3.13") }
     var worker: URL { dexter.appendingPathComponent("point.py") }
@@ -54,8 +54,10 @@ struct Assets: Sendable {
             .allSatisfy { FileManager.default.isReadableFile(atPath: $0.appendingPathComponent("weights/weight.bin").path) }
             && FileManager.default.isReadableFile(atPath: voice.appendingPathComponent("parakeet_v3_vocab.json").path)
     }
+    // Bundled MLX and Metal wheels are built for macOS 27.
+    static var supportsDexter: Bool { ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 }
     var hasDexter: Bool {
-        FileManager.default.isExecutableFile(atPath: python.path) &&
+        Self.supportsDexter && FileManager.default.isExecutableFile(atPath: python.path) &&
         FileManager.default.isReadableFile(atPath: worker.path) &&
         FileManager.default.isReadableFile(atPath: visionWeights.appendingPathComponent("pretrained_model/model.safetensors").path) && complete(visual: true)
     }

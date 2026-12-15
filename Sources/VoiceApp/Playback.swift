@@ -42,7 +42,7 @@ enum Playback: String {
             if let running = NSRunningApplication.runningApplications(withBundleIdentifier: music).first {
                 player = running
             } else {
-                guard self == .play else { return Outcome("Music isn’t open.") }
+                guard self == .play else { return Outcome("Music isn’t open.", verified: false) }
                 let background = NSWorkspace.OpenConfiguration()
                 background.activates = false
                 player = try await NSWorkspace.shared.openApplication(

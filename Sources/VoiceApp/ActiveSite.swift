@@ -29,6 +29,12 @@ struct ActiveSite: Equatable {
         let root = AXNode.application(pid: app.processIdentifier)
         AXUIElementSetMessagingTimeout(root.element, 0.08)
         guard let window = root.focusedWindow else { return nil }
+        guard let url = document(in: window),
+              Apps.frontmost?.processIdentifier == app.processIdentifier else { return nil }
+        return Self(url, pid: app.processIdentifier)
+    }
+
+    @MainActor static func document(in window: AXNode) -> URL? {
         // Dia exposes Window > ScrollArea > WebArea. Never descend into a
         // document, sidebar list, tab strip or field. Reject split views.
         var areas = [AXNode]()
@@ -44,8 +50,7 @@ struct ActiveSite: Equatable {
             guard depth < 10 else { return false }
             return node.children.allSatisfy { visit($0, depth + 1) }
         }
-        guard visit(window, 0), areas.count == 1, let url = areas.first?.attr("AXURL") as? URL,
-              Apps.frontmost?.processIdentifier == app.processIdentifier else { return nil }
-        return Self(url, pid: app.processIdentifier)
+        guard visit(window, 0), areas.count == 1 else { return nil }
+        return areas.first?.attr("AXURL") as? URL
     }
 }

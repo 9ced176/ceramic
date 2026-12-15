@@ -128,7 +128,7 @@ enum VoiceMode: String, Equatable { case dictate = "Dictation", command = "Comma
 }
 enum SpokenGesture: Equatable { case hold, doubleTap, explicitCommand, lockDictation }
 
-/// Resolve *before* recording. A transcript can never switch this decision.
+/// Select the capture path. Only double-tap resolves intent after speech.
 enum Routing {
     static func mode(for gesture: SpokenGesture, field: FieldKind) throws -> VoiceMode {
         guard field != .protected else { throw MacIssue("Dictation is off in password fields.") }
