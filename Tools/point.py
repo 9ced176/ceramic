@@ -124,7 +124,7 @@ def predict(engine, payload):
 
 
 if __name__ == "__main__":
-    engine = load_runner(HERE / "weights", "mlx")
+    engine = load_runner(Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "weights", "mlx")
     print(json.dumps(dict(ready=True)), flush=True)
     while True:
         packet = sys.stdin.buffer.readline(16_000_000)

@@ -24,6 +24,9 @@ def run(*args, **options):
 def binaries(tree):
     for file in tree.rglob("*"):
         if file.is_symlink():
+            framework = tree / "Contents/Frameworks/Sparkle.framework"
+            if file.is_relative_to(framework) and file.resolve(strict=True).is_relative_to(framework):
+                continue
             raise ValueError(f"External links are not allowed in a release: {file}")
         if not file.is_file():
             continue
@@ -89,6 +92,7 @@ def package(location, identity, main_keychain=None):
     nested_identity = "-" if main_keychain is not None else identity or "-"
     if location.suffix != ".app" or location.exists() or location.is_symlink():
         raise ValueError("Supply a new, unused .app path. This script does not replace installed applications.")
+    run(ROOT / "Tools/sparkle.sh")
     info = plistlib.loads((MAC / "Info.plist").read_bytes())
     name = info["CFBundleName"]
     if location.name != name + ".app":
@@ -150,6 +154,15 @@ def package(location, identity, main_keychain=None):
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
             list(pool.map(private, nested))
         sign(mcp, nested_identity, "--identifier", info["CFBundleIdentifier"] + ".mcp", "--options", "runtime")
+        updater = ROOT / ".cache/updater"
+        frameworks = contents / "Frameworks"
+        frameworks.mkdir()
+        run("ditto", updater / "Sparkle.framework", frameworks / "Sparkle.framework")
+        shutil.copyfile(updater / "LICENSE", assets / "Licenses/Sparkle.txt")
+        shutil.copyfile(MAC / "Models.json", contents / "Resources/Models.json")
+        agent = contents / "Helpers/CeramicUpdater"
+        shutil.copy(updater / "CeramicUpdater", agent)
+        sign(agent, nested_identity, "--identifier", info["CFBundleIdentifier"] + ".updater")
         sign_app(bundle, identity, main_keychain)
         run("/usr/bin/codesign", "--verify", "--strict", "--deep", "--verbose=2", bundle)
         if location.exists() or location.is_symlink():

@@ -42,14 +42,14 @@ struct Assets: Sendable {
     let root: URL
     static let bundled = Assets(root: (Bundle.main.resourceURL ?? Bundle.main.bundleURL)
         .appendingPathComponent("Assets", isDirectory: true))
-    var voice: URL { root.appendingPathComponent("ultra", isDirectory: true) }
-    var vad: URL { root.appendingPathComponent("vad/silero-vad-unified-256ms-v6.2.1.mlmodelc", isDirectory: true) }
+    var voice: URL { modelRoot.appendingPathComponent("ultra", isDirectory: true) }
+    var vad: URL { modelRoot.appendingPathComponent("vad/silero-vad-unified-256ms-v6.2.1.mlmodelc", isDirectory: true) }
     var dexter: URL { root.appendingPathComponent("Dexter", isDirectory: true) }
     var python: URL { dexter.appendingPathComponent("bin/python3.13") }
     var worker: URL { dexter.appendingPathComponent("point.py") }
     var testPanel: URL { root.appendingPathComponent("Controls.png") }
     var hasVoice: Bool {
-        [vad, voice.appendingPathComponent("Encoder.mlmodelc"), voice.appendingPathComponent("Decoder.mlmodelc"),
+        complete(visual: false) && [vad, voice.appendingPathComponent("Encoder.mlmodelc"), voice.appendingPathComponent("Decoder.mlmodelc"),
          voice.appendingPathComponent("JointDecisionv3.mlmodelc"), voice.appendingPathComponent("Preprocessor.mlmodelc")]
             .allSatisfy { FileManager.default.isReadableFile(atPath: $0.appendingPathComponent("weights/weight.bin").path) }
             && FileManager.default.isReadableFile(atPath: voice.appendingPathComponent("parakeet_v3_vocab.json").path)
@@ -57,7 +57,7 @@ struct Assets: Sendable {
     var hasDexter: Bool {
         FileManager.default.isExecutableFile(atPath: python.path) &&
         FileManager.default.isReadableFile(atPath: worker.path) &&
-        FileManager.default.isReadableFile(atPath: dexter.appendingPathComponent("weights/pretrained_model/model.safetensors").path)
+        FileManager.default.isReadableFile(atPath: visionWeights.appendingPathComponent("pretrained_model/model.safetensors").path) && complete(visual: true)
     }
 }
 

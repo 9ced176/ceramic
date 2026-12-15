@@ -1,6 +1,6 @@
 # Getting started with Ceramic
 
-Open Ceramic.app and choose Settings from the celadon and white orb in the menu bar. Allow Ceramic to use the microphone. In System Settings → Privacy & Security → Accessibility, allow Ceramic to control this Mac. Try the practice field before dictating in another app. If shortcuts remain unavailable, allow Input Monitoring. Screen Recording is optional for visual assistance.
+Open Ceramic.app and choose Settings from the celadon and white orb in the menu bar. Allow Ceramic to use the microphone. In System Settings → Privacy & Security → Accessibility, allow Ceramic to control this Mac. In Settings → Models, download speech for local recognition. Vision is optional. Try the practice field before dictating in another app. If shortcuts remain unavailable, allow Input Monitoring. Screen Recording is optional for visual assistance.
 
 Hold Control + Option in a text field to dictate. Release to insert once. Double-tap for hands-free conversation. Hold Control + Option + C to give a command, press Control + Option + D to start or finish extended dictation, or press Control + Option + K to type a request. Press Escape twice to stop. Check the current app before repeating any action.
 
@@ -25,3 +25,9 @@ Say “Play music” or “Pause music” as a command. Background mode uses App
 Outside text fields, you can start another short command while Ceramic finishes the previous one. Up to five short local commands can wait in order. Press Escape twice to clear them. A review or a change to an editable field stops the queue.
 
 After finding a message, say “Read it to me.” After drafting a reply, say “Read that back” or “Change tomorrow to Friday.” Ceramic replaces a unique phrase in its own unsent draft and checks for external edits. Sending still needs separate approval.
+
+## Software updates
+
+Use the Ceramic menu → Software Updates → Check for Updates. Daily checks are on by default. Stable includes regular releases. Beta also includes previews. Switching back waits for a newer stable build. Install When Idle is optional and waits for recording, processing, pending reviews, recovery and model downloads to finish. A downloaded update can also finish on quit.
+
+Updates are verified with Sparkle signatures. Ceramic contacts GitHub to check the update feed and fetch releases. Model downloads use pinned Hugging Face URLs, are checked against SHA-256 digests and stay in Application Support until the model inventory changes.

@@ -23,7 +23,7 @@ final class Dexter: @unchecked Sendable {
         var env = ["PATH": "/usr/bin:/bin", "HOME": NSTemporaryDirectory(),
                    "TMPDIR": NSTemporaryDirectory(), "LANG": "en_US.UTF-8"]
         env["HF_HOME"] = NSTemporaryDirectory() + "/voice-offline"
-        let next = try PrivateProcess(assets.python.path, ["-B", "-I", "-u", assets.worker.path],
+        let next = try PrivateProcess(assets.python.path, ["-B", "-I", "-u", assets.worker.path, assets.visionWeights.path],
                                       directory: assets.dexter, env: env, label: "Dexter")
         guard try next.line(until: Timebase.now + 90, stop: stop)["ready"] as? Bool == true else {
             next.close()

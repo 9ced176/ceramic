@@ -1,0 +1,85 @@
+import Foundation
+import CryptoKit
+
+struct ModelFile: Decodable, Sendable {
+    let path: String
+    let size: Int64
+    let sha: String
+    let url: URL
+
+    var visual: Bool { path.hasPrefix("Dexter/") }
+
+    static func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func verify(_ file: URL) throws -> Bool {
+        guard (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) == Int(size) else { return false }
+        let stream = try FileHandle(forReadingFrom: file)
+        defer { try? stream.close() }
+        var hash = SHA256()
+        while let data = try stream.read(upToCount: 1024 * 1024), !data.isEmpty {
+            try Task.checkCancellation()
+            hash.update(data: data)
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined() == sha
+    }
+
+    func install(in folder: URL) async throws {
+        guard url.scheme == "https", url.host == "huggingface.co", !path.hasPrefix("/"),
+              !path.split(separator: "/").contains("..") else { throw MacIssue("Invalid model location.") }
+        let file = folder.appendingPathComponent(path)
+        if try verify(file) { return }
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let (tmp, response) = try await URLSession.shared.download(from: url)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https",
+              try verify(tmp) else { throw MacIssue("Model verification failed. Please retry.") }
+        try Task.checkCancellation()
+        if FileManager.default.fileExists(atPath: file.path) {
+            _ = try FileManager.default.replaceItemAt(file, withItemAt: tmp)
+        } else { try FileManager.default.moveItem(at: tmp, to: file) }
+    }
+}
+
+extension Assets {
+    static let manifest = Bundle.main.url(forResource: "Models", withExtension: "json").flatMap { try? Data(contentsOf: $0) }
+    static let files = manifest.flatMap { try? JSONDecoder().decode([ModelFile].self, from: $0) } ?? []
+    static let store = manifest.map {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("DesktopVoice/Models/" + ModelFile.digest($0).prefix(16))
+    }
+    var modelRoot: URL { root == Assets.bundled.root ? Self.store ?? root : root }
+    var visionWeights: URL { modelRoot.appendingPathComponent("Dexter/weights") }
+    func complete(visual: Bool) -> Bool {
+        guard modelRoot != root else { return true }
+        let group = Self.files.filter { $0.visual == visual }
+        return !group.isEmpty && group.allSatisfy { item in
+            let file = modelRoot.appendingPathComponent(item.path)
+            return (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) == Int(item.size)
+        }
+    }
+}
+
+extension MacModel {
+    func downloadModels(visual: Bool) {
+        guard !isolated, !busy, mode == nil, modelDownload == nil, let store = Assets.store else { return }
+        let files = Assets.files.filter { $0.visual == visual }
+        modelDownload = Task {
+            defer { modelDownload = nil }
+            do {
+                for (index, item) in files.enumerated() {
+                    try Task.checkCancellation()
+                    downloadStatus = "Downloading \(visual ? "vision" : "speech") file \(index + 1) of \(files.count)…"
+                    try await item.install(in: store)
+                }
+                guard assets.complete(visual: visual) else { throw MacIssue("Some model files are missing.") }
+                if visual { dexterState = .ready }
+                downloadStatus = visual ? "Vision is ready." : "Speech is ready."
+            } catch {
+                downloadStatus = Task.isCancelled ? "Download stopped. Retry to resume." : error.localizedDescription
+            }
+        }
+    }
+}

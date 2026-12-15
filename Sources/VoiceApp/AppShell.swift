@@ -36,6 +36,7 @@ struct CommandBar: View {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private(set) var model: MacModel
+    private lazy var updates = Updates(model)
     private var orb: OrbWindow?
     private var command: CommandPanel?
     private var settings: NSWindow?
@@ -94,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             self?.updateIcon()
         }.store(in: &observation)
         makeEditMenu()
+        updates.start()
         if !model.settings.introduced {
             DispatchQueue.main.async { [weak self] in self?.showSettings(.setup) }
         }
@@ -119,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }, disconnected: { [weak model] ticket in model?.disconnected(ticket) })
     }
     private func shutdown() {
+        if diagnostic == nil { updates.stop() }
         observation.removeAll()
         model.shutdown()
         listener?.stop()
@@ -211,6 +214,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.addItem(.separator())
         add("Speak Replies", to: menu, picked: model.settings.speak) { model.settings.speak.toggle() }
         add(SectionName.examples.rawValue + "…", to: menu, enabled: model.canOpenSettings) { [weak self] in self?.showSettings(.examples) }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Development"
+        let software = group("Software Updates")
+        add("Ceramic · Build " + version, to: software, enabled: false)
+        if !updates.status.isEmpty { add(updates.status, to: software, enabled: false) }
+        add("Check for Updates…", to: software, enabled: model.canRestartForUpdate) { [weak self] in self?.updates.check() }
+        software.addItem(.separator())
+        add("Check Daily", to: software, picked: updates.daily) { [weak self] in self?.updates.daily.toggle() }
+        add("Install When Idle", to: software, enabled: updates.daily, picked: updates.automatic) { [weak self] in self?.updates.automatic.toggle() }
+        software.addItem(.separator())
+        add("Stable", to: software, picked: !updates.beta) { [weak self] in self?.updates.beta = false }
+        add("Beta", to: software, picked: updates.beta) { [weak self] in self?.updates.beta = true }
         add("Settings…", to: menu, key: ",", enabled: model.canOpenSettings) { [weak self] in self?.showSettings(.setup) }
         add("Quit \(AppIdentity.name)", to: menu, key: "q") { NSApp.terminate(nil) }
     }

@@ -52,6 +52,14 @@ final class MacModel: ObservableObject {
     @Published var loginNote: String?
     @Published var modelCheck = ""
     @Published var dexterCheck = ""
+    @Published var modelDownload: Task<Void, Never>?
+    @Published var downloadStatus = ""
+    @Published var restartingForUpdate = false
+    var canRestartForUpdate: Bool {
+        mode == nil && !busy && !capturing && !speaking && !commandEntryOpen && external == nil &&
+        !conversation.waiting && feedback?.kind != .question && approval == nil && recovery == nil &&
+        !keyRecording && !checkingIntegration && !checkingPlan && !testingDexter && modelDownload == nil
+    }
     @Published var testingDexter = false
     @Published var checkingPlan = false
     @Published var integrationCheck = ""
@@ -118,7 +126,7 @@ final class MacModel: ObservableObject {
         return true
     }
 
-    var canReceive: Bool { active && !suspended && settings.enabled && !keyRecording }
+    var canReceive: Bool { !restartingForUpdate && active && !suspended && settings.enabled && !keyRecording }
     var canRequest: Bool {
         canReceive && !commandEntryOpen && settings.externalControl && permissions.keys && permissions.accessibility
     }
@@ -479,7 +487,7 @@ final class MacModel: ObservableObject {
                 try settings.policy.scope.require(focus.appID ?? "")
                 conversation.interrupt()
             }
-            guard assets.hasVoice else { throw MacIssue("Missing local speech files. Reinstall \(AppIdentity.name).") }
+            guard assets.hasVoice else { throw MacIssue("Download speech in Settings → Models.") }
             let started = Timebase.now
             voice.cancel()
             // A new command recording may answer the visible question. Keep

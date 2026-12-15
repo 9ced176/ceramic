@@ -4,7 +4,7 @@ import SwiftUI
 
 enum SectionName: String, CaseIterable, Identifiable {
     case setup = "Getting started", dictation = "Dictation", shortcuts = "Shortcuts", control = "Assistant", connections = "Connections"
-    case examples = "Commands"
+    case examples = "Commands", models = "Models"
     var id: Self { self }
     var symbol: String {
         switch self {
@@ -14,6 +14,7 @@ enum SectionName: String, CaseIterable, Identifiable {
         case .control: "waveform"
         case .connections: "square.stack.3d.up"
         case .examples: "text.bubble"
+        case .models: "arrow.down.circle"
         }
     }
 }
@@ -93,6 +94,7 @@ struct SettingsSurface: View {
                 case .control: assistant
                 case .connections: connections
                 case .examples: examples
+                case .models: models
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -155,6 +157,39 @@ struct SettingsSurface: View {
         .frame(width: 186).background(.thinMaterial)
     }
 
+    private var models: some View {
+        Form {
+            Section {
+                ForEach([false, true], id: \.self) { visual in
+                    let installed = visual ? model.assets.hasDexter : model.assets.hasVoice
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(visual ? "Dexter vision · Optional" : "Parakeet speech · Required")
+                            Text(visual ? "4.1 GB · Find controls in images" : "603 MB · Dictation and voice commands")
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if installed { Label("Installed", systemImage: "checkmark.circle") }
+                        else {
+                            Button("Download") { model.downloadModels(visual: visual) }
+                                .disabled(model.modelDownload != nil || model.busy || model.mode != nil)
+                        }
+                    }
+                }
+                if !model.downloadStatus.isEmpty {
+                    HStack {
+                        if model.modelDownload != nil { ProgressView().controlSize(.small) }
+                        Text(model.downloadStatus).textSelection(.enabled)
+                        Spacer()
+                        if model.modelDownload != nil { Button("Cancel") { model.modelDownload?.cancel() } }
+                    }
+                }
+            } footer: {
+                Text("Files download from Hugging Face and are verified before use. They stay on this Mac across app updates. Retrying skips verified files.")
+            }
+        }.formStyle(.grouped)
+    }
+
     private var setup: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Hold \(model.settings.keys.label) in a text field to dictate, or elsewhere for a command. Double-tap \(model.settings.keys.label) to start a conversation.")
@@ -195,7 +230,9 @@ struct SettingsSurface: View {
                     .font(.system(size: 12)).lineSpacing(2).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }.padding(.horizontal, 4)
-            if !model.keyConflicts.isEmpty {
+            if !model.assets.hasVoice && !model.isolated {
+                Button("Download speech to get started…") { pane = .models }
+            } else if !model.keyConflicts.isEmpty {
                 Button("Resolve a shortcut conflict…") { pane = .shortcuts }.buttonStyle(.link)
             } else if model.settings.enabled && model.permissions.ready &&
                         model.settings.policy.scope == .screen {
@@ -306,7 +343,9 @@ struct SettingsSurface: View {
             } footer: {
                 Text("For locked dictation, click a text field first. Press the shortcut again to finish. Say “stop” during a conversation or press Esc twice to end everything.")
             }
-            if !model.keyConflicts.isEmpty {
+            if !model.assets.hasVoice && !model.isolated {
+                Button("Download speech to get started…") { pane = .models }
+            } else if !model.keyConflicts.isEmpty {
                 Section {
                     Label("Already in use · " + model.keyConflicts.joined(separator: ", "), systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)

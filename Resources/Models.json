@@ -1,0 +1,254 @@
+[
+  {
+    "path": "ultra/Decoder.mlmodelc/analytics/coremldata.bin",
+    "size": 243,
+    "sha": "fe92b6cfaa012abd5248c0bc877832f19807015abffc60d87b8ccc8ccb48b3b5",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Decoder.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "path": "ultra/Decoder.mlmodelc/coremldata.bin",
+    "size": 560,
+    "sha": "3b06e66768f0df7e21795f50e2b29300e33eeb1a2579dc42c695279c2d308497",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Decoder.mlmodelc/coremldata.bin"
+  },
+  {
+    "path": "ultra/Decoder.mlmodelc/model.mil",
+    "size": 13110,
+    "sha": "956f600207f88396017ca5c96cfa3acd5bfee60835a5b44b762e033a8fb28955",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Decoder.mlmodelc/model.mil"
+  },
+  {
+    "path": "ultra/Decoder.mlmodelc/weights/weight.bin",
+    "size": 23604992,
+    "sha": "02a0d219f281b9665bc10c8768649403b2eebbbf4b44c627041d948e0de11bb4",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Decoder.mlmodelc/weights/weight.bin"
+  },
+  {
+    "path": "ultra/Encoder.mlmodelc/analytics/coremldata.bin",
+    "size": 243,
+    "sha": "d87101d824d6723cf95304da33755c3c60e762663b9ef2b0c4bd0aa166a09a0d",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Encoder.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "path": "ultra/Encoder.mlmodelc/coremldata.bin",
+    "size": 514,
+    "sha": "397a84a4062f563cbc5f56077c674f09a61d85be5090f61d2f1932afb92ac0fe",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Encoder.mlmodelc/coremldata.bin"
+  },
+  {
+    "path": "ultra/Encoder.mlmodelc/model.mil",
+    "size": 1002653,
+    "sha": "f5d601568a4171d99a314c0fe3f6bc67715da2623732a3fb566e050ea83e5848",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Encoder.mlmodelc/model.mil"
+  },
+  {
+    "path": "ultra/Encoder.mlmodelc/weights/weight.bin",
+    "size": 594211328,
+    "sha": "315ba01f33cadbf601d43ac7f5c86208b7aa75fdaa34705c9869d5abe3521c9b",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Encoder.mlmodelc/weights/weight.bin"
+  },
+  {
+    "path": "ultra/JointDecisionv3.mlmodelc/analytics/coremldata.bin",
+    "size": 243,
+    "sha": "68d38ca646aebafa7a9329e2efda50f5767c49e89fdb5f77f212072bb66f97c4",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/JointDecisionv3.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "path": "ultra/JointDecisionv3.mlmodelc/coremldata.bin",
+    "size": 592,
+    "sha": "5e3af5a4ce686f6c237cadbd9284e10d333bc0e1546633cd0e430e6194044bc4",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/JointDecisionv3.mlmodelc/coremldata.bin"
+  },
+  {
+    "path": "ultra/JointDecisionv3.mlmodelc/model.mil",
+    "size": 11777,
+    "sha": "791b3c3cf3eb2079c84623fc880f6bba008d1366e5f8b03e9a8ed8bd4d7194a0",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/JointDecisionv3.mlmodelc/model.mil"
+  },
+  {
+    "path": "ultra/JointDecisionv3.mlmodelc/weights/weight.bin",
+    "size": 12642764,
+    "sha": "3f310b85b82341c53ec383025ab094a4e462ee1c592e1ad7c6bfe39cff66ca25",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/JointDecisionv3.mlmodelc/weights/weight.bin"
+  },
+  {
+    "path": "ultra/Preprocessor.mlmodelc/analytics/coremldata.bin",
+    "size": 243,
+    "sha": "c9beeb989c8d66f8be11df59bc6df277ec76cee404f6865b46243835ef562f6d",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Preprocessor.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "path": "ultra/Preprocessor.mlmodelc/coremldata.bin",
+    "size": 486,
+    "sha": "dbde3f2300842c1fd51ef3ff948a0bcffe65ffd2dca10707f2509f32c1d65b1d",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Preprocessor.mlmodelc/coremldata.bin"
+  },
+  {
+    "path": "ultra/Preprocessor.mlmodelc/metadata.json",
+    "size": 2841,
+    "sha": "2a98699e22d279dd37fa1d238aeb1c6db1df0d6fad687775324157689d8f3acf",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Preprocessor.mlmodelc/metadata.json"
+  },
+  {
+    "path": "ultra/Preprocessor.mlmodelc/model.mil",
+    "size": 28181,
+    "sha": "4b8518a956450fec57f06c2a21bdffc26973f7f1fa6842fb38fe917f896b6b93",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Preprocessor.mlmodelc/model.mil"
+  },
+  {
+    "path": "ultra/Preprocessor.mlmodelc/weights/weight.bin",
+    "size": 491072,
+    "sha": "129b76e3aeafa8afa3ea76d995b964b145fe83700d579f6ff42c4c38fa0968ea",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/Preprocessor.mlmodelc/weights/weight.bin"
+  },
+  {
+    "path": "ultra/README.md",
+    "size": 2235,
+    "sha": "9e9e26b6da628a0dc34b9c55f2029e486fc02304ccd7f83825333572ae11c158",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/README.md"
+  },
+  {
+    "path": "ultra/config.json",
+    "size": 414,
+    "sha": "965c69bf500c7be18958df6438dc1ba897721690ae412937ca7c91e28cec1870",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/config.json"
+  },
+  {
+    "path": "ultra/parakeet_v3_vocab.json",
+    "size": 151122,
+    "sha": "7ec60e05f1b24480736ec0eed40900f4626bce1fa9a60fd700ec7e2a59198735",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/parakeet_v3_vocab.json"
+  },
+  {
+    "path": "ultra/parakeet_vocab.json",
+    "size": 151122,
+    "sha": "7ec60e05f1b24480736ec0eed40900f4626bce1fa9a60fd700ec7e2a59198735",
+    "url": "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/parakeet_vocab.json"
+  },
+  {
+    "path": "vad/README.md",
+    "size": 2472,
+    "sha": "c31dbec3e24a014a51fc06c645b3cb04897c97ecdbad9a90645466019c933ef4",
+    "url": "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/b419383c55c110e2c9271fa6ee0ea83d03c70d96/README.md"
+  },
+  {
+    "path": "vad/silero-vad-unified-256ms-v6.2.1.mlmodelc/analytics/coremldata.bin",
+    "size": 243,
+    "sha": "8067594eb3126ab8318af507f0c00cabfed40d5fedb8a0ee5075dd02e903d909",
+    "url": "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/b419383c55c110e2c9271fa6ee0ea83d03c70d96/silero-vad-unified-256ms-v6.2.1.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "path": "vad/silero-vad-unified-256ms-v6.2.1.mlmodelc/coremldata.bin",
+    "size": 625,
+    "sha": "7db35a4fd995222a7fb0129713473b15d1462572ab4a2e5e4d56bcaad9e40f41",
+    "url": "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/b419383c55c110e2c9271fa6ee0ea83d03c70d96/silero-vad-unified-256ms-v6.2.1.mlmodelc/coremldata.bin"
+  },
+  {
+    "path": "vad/silero-vad-unified-256ms-v6.2.1.mlmodelc/metadata.json",
+    "size": 3335,
+    "sha": "2740be542c611e1ba358e1849b4e265c65cdf0b17192767e1e5de86a31ac94d6",
+    "url": "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/b419383c55c110e2c9271fa6ee0ea83d03c70d96/silero-vad-unified-256ms-v6.2.1.mlmodelc/metadata.json"
+  },
+  {
+    "path": "vad/silero-vad-unified-256ms-v6.2.1.mlmodelc/model.mil",
+    "size": 176918,
+    "sha": "c6a9d1bf22d413265da0a07a1d14151c3ea2fad296b3aa5859275b33ef1c3270",
+    "url": "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/b419383c55c110e2c9271fa6ee0ea83d03c70d96/silero-vad-unified-256ms-v6.2.1.mlmodelc/model.mil"
+  },
+  {
+    "path": "vad/silero-vad-unified-256ms-v6.2.1.mlmodelc/weights/weight.bin",
+    "size": 882304,
+    "sha": "53ecc8b5081146140ab654c89109cf001f2183abddd7a2411c5081feeffff063",
+    "url": "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/b419383c55c110e2c9271fa6ee0ea83d03c70d96/silero-vad-unified-256ms-v6.2.1.mlmodelc/weights/weight.bin"
+  },
+  {
+    "path": "Dexter/weights/LICENSE",
+    "size": 11358,
+    "sha": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/LICENSE"
+  },
+  {
+    "path": "Dexter/weights/README.md",
+    "size": 3593,
+    "sha": "d65529970d0a7507dd0a8b8768c2c5263d79ebe4ea1f759baedf93189113d765",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/README.md"
+  },
+  {
+    "path": "Dexter/weights/config.json",
+    "size": 26,
+    "sha": "8adea425017f5883b9a8ea1471edf623332891faf003e018a4356bdaed88d53f",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/config.json"
+  },
+  {
+    "path": "Dexter/weights/model_settings.json",
+    "size": 308,
+    "sha": "a8abcd35b70e40b2e25e99161fe21b9371439e6bf3884f3da1583630d0384d09",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/model_settings.json"
+  },
+  {
+    "path": "Dexter/weights/pretrained_model/config.json",
+    "size": 883,
+    "sha": "95caed4e8ce6f4f0ffd008975ebe009c558ef317a85d4a817bb670e5d35fa63e",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/pretrained_model/config.json"
+  },
+  {
+    "path": "Dexter/weights/pretrained_model/model.safetensors",
+    "size": 4433456944,
+    "sha": "55ba0e092d13f1369c4c2966d5d9c35be05011b38d0451a3bd19b5839fa13639",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/pretrained_model/model.safetensors"
+  },
+  {
+    "path": "Dexter/weights/pretrained_model/policy_preprocessor_step_5_normalizer_processor.safetensors",
+    "size": 368,
+    "sha": "3f72decee9d0bb0ae2d22153de5542b74efdc28b8c1eadd04c51876bf231101c",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/pretrained_model/policy_preprocessor_step_5_normalizer_processor.safetensors"
+  },
+  {
+    "path": "Dexter/weights/processor/chat_template.jinja",
+    "size": 7755,
+    "sha": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/chat_template.jinja"
+  },
+  {
+    "path": "Dexter/weights/processor/config.json",
+    "size": 2584,
+    "sha": "84670ee6ab7185bc4b4fe7a65a9d4fc86ea7196ec994b26fc6102b19887cca93",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/config.json"
+  },
+  {
+    "path": "Dexter/weights/processor/merges.txt",
+    "size": 3353259,
+    "sha": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/merges.txt"
+  },
+  {
+    "path": "Dexter/weights/processor/preprocessor_config.json",
+    "size": 390,
+    "sha": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/preprocessor_config.json"
+  },
+  {
+    "path": "Dexter/weights/processor/tokenizer.json",
+    "size": 12807982,
+    "sha": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/tokenizer.json"
+  },
+  {
+    "path": "Dexter/weights/processor/tokenizer_config.json",
+    "size": 16709,
+    "sha": "49e2b6e395f959f077f1e992b338919c0d4a9732fc6e613995e06557f843500c",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/tokenizer_config.json"
+  },
+  {
+    "path": "Dexter/weights/processor/video_preprocessor_config.json",
+    "size": 385,
+    "sha": "7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/video_preprocessor_config.json"
+  },
+  {
+    "path": "Dexter/weights/processor/vocab.json",
+    "size": 6722759,
+    "sha": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003",
+    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/vocab.json"
+  }
+]

@@ -108,22 +108,25 @@ def inventory(bundle):
     print(f"All {len(binaries)} individual Mach-O signatures verified.", flush=True)
     manifest = json.loads((resources / "Licenses/speech-assets.json").read_text())
     expect(manifest == speech["manifest"], "Speech asset manifest differs from the release source")
-    count = 0
-    for group, model in manifest.items():
-        for name, size, expected in model["files"]:
-            file = resources / group / name
-            expect(file.stat().st_nlink == 1 and speech["valid"](file, size, expected), f"Invalid speech asset {name}")
-            count += 1
+    records = json.loads((resources.parent / "Models.json").read_text())
+    expect(records == json.loads((ROOT / "Resources/Models.json").read_text()), "Unexpected model manifest")
+    identities = {item["path"]:item["sha"] for item in records}
     inputs = json.loads((ROOT / "Tools/visual-assets.json").read_text())
-    check = runpy.run_path(str(ROOT / "Tools/prepare-assets.py"))["matches"]
-    for name, digest in inputs.items():
-        file = resources / "Dexter/weights" / name
-        expect(file.stat().st_nlink == 1 and check(file, digest), f"Invalid visual asset {name}")
+    expect(all(identities.get("Dexter/weights/" + name) == sha for name,sha in inputs.items()), "Visual digests")
+    count = sum(len(item["files"]) for item in manifest.values())
+    expect(len(identities) == count + len(inputs), "Unexpected model count")
+    for group, model in manifest.items():
+        for name, _, expected in model["files"]:
+            digest = identities[group+"/"+name]
+            expect(len(digest)==64 and (len(expected)==40 or digest==expected), "Speech digest")
+    expect(all(not (resources / f).exists() for f in identities), "Model payload inside app")
+    expect((rootPath := bundle / "Contents/Helpers/CeramicUpdater").is_file(), "Missing updater")
+    expect((resources / "Licenses/Sparkle.txt").is_file(), "Missing Sparkle license")
     expect(
         (resources / "Dexter/point.py").read_bytes() == (ROOT / "Tools/point.py").read_bytes(),
         "Dexter worker differs from source",
     )
-    print(f"Verified {count} standalone speech files, {len(inputs)} Dexter files and the worker.", flush=True)
+    print(f"Verified {count} speech entries, {len(inputs)} Dexter entries and the worker.", flush=True)
 
 
 def verify_licenses(assets):
@@ -144,7 +147,7 @@ def verify_licenses(assets):
                 expect((base / item).is_file() and (base / item).stat().st_size, "Missing notice for " + name)
     expect(installed == recorded, f"Review changes to runtime packages {installed ^ recorded}")
     for item in ["Licenses/FluidAudio.txt", "Licenses/Silero-VAD.txt", "Licenses/Attribution.txt",
-                 "Dexter/weights/LICENSE", "Dexter/lib/python3.13/LICENSE.txt"]:
+                 "Licenses/DexterModel.txt", "Dexter/lib/python3.13/LICENSE.txt"]:
         expect((assets / item).is_file(), "Missing " + item)
     print(f"Verified {len(installed)} runtime records and packaged notice paths.", flush=True)
 
@@ -169,7 +172,9 @@ def verify(bundle, full=False):
         expect(info[key] == f"Allow {name} to {template[key]}", "Wrong permission text for " + permission)
     for asset in ("MenuOrb.png", "AppIcon.icns"):
         expect((root / "Resources" / asset).read_bytes() == (ROOT / "Resources" / asset).read_bytes(), asset)
-    expect(not any(p.is_symlink() for p in root.rglob("*")), "Bundled files should be standalone")
+    framework = root / "Frameworks/Sparkle.framework"
+    expect(all(p.is_relative_to(framework) and p.resolve(strict=True).is_relative_to(framework)
+               for p in root.rglob("*") if p.is_symlink()), "Unexpected external link")
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "--deep", bundle], check=True)
     if full:
         inventory(bundle)

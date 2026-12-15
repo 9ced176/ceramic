@@ -70,12 +70,10 @@ def stage(dest):
     subprocess.run(["python3", root / "Tools/prepare-assets.py"], check=True)
     model = tools / "dexter-model"
     pointer = dest / "Dexter"
-    manifest = json.loads((root / "Tools/speech-assets.json").read_text())
-    for sub, record in manifest.items():
-        for name, _size, _hash in record["files"]:
-            weights(tools / sub / name, dest / sub / name)
-    for name in json.loads((root / "Tools/visual-assets.json").read_text()):
-        weights(model / name, pointer / "weights" / name)
+    # Ship only the runner and attribution. Model payloads live outside
+    # the signed app and are fetched from the pinned, hash-checked inventory.
+    copy(model / "LICENSE", dest / "Licenses/DexterModel.txt")
+    copy(model / "README.md", dest / "Licenses/DexterModel.md")
     copy(root / "Tools/point.py", pointer / "point.py")
     for name in ("dexter_mlx", "dexter_model", "dexter_server"):
         copy(server / "src" / name, pointer / name)

@@ -23,7 +23,7 @@ actor LocalSpeech {
     }
     func voiceDetector() throws -> VadManager {
         if let detector { return detector }
-        guard assets.hasVoice else { throw MacIssue("The local speech files are missing. Reinstall \(AppIdentity.name).") }
+        guard assets.hasVoice else { throw MacIssue("Download speech in Settings → Models.") }
         let model = try load(assets.vad, .cpuOnly)
         let detector = VadManager(config: VadConfig(defaultThreshold: 0.60, computeUnits: .cpuOnly), vadModel: model)
         self.detector = detector
@@ -33,7 +33,7 @@ actor LocalSpeech {
     func warm() throws {
         postponeRelease()
         guard recognizer == nil else { return }
-        guard assets.hasVoice else { throw MacIssue("The local speech files are missing. Reinstall \(AppIdentity.name).") }
+        guard assets.hasVoice else { throw MacIssue("Download speech in Settings → Models.") }
         let directory = assets.voice
         let vocabulary = try JSONDecoder().decode([Int: String].self,
             from: Data(contentsOf: directory.appendingPathComponent("parakeet_v3_vocab.json")))
