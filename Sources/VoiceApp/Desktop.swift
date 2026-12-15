@@ -182,6 +182,7 @@ final class Desktop: DesktopService {
 
     func prepare(_ action: DesktopAction, policy: ControlPolicy) async throws -> DesktopProposal {
         try Task.checkCancellation()
+        if case .lockScreen = action { return try ScreenLock().proposal(policy) }
         if case .playback(let request) = action { return try request.proposal(policy) }
         if case .open(let name) = action { return try open(name, policy: policy) }
         if case .space(let right) = action { return try space(right, policy: policy) }
@@ -195,6 +196,22 @@ final class Desktop: DesktopService {
         switch action {
         case .target(let name, let pointOnly):
             return try await target(name, app: app, identity: identity, policy: policy, pointOnly: policy.guide || pointOnly)
+        case .remoteText(let text):
+            if policy.guide { return DesktopProposal { Outcome("Focus the remote text field, then type there.") } }
+            return try await remoteTyping(text, app: app, identity: identity)
+        case .navigation(let name):
+            guard let key = Shortcut(name.replacingOccurrences(of: " ", with: "+")) else { throw MacIssue("Unknown key.") }
+            if policy.guide { return DesktopProposal { Outcome("Press " + key.display) } }
+            guard let window = root.windowWithFocus else { throw MacIssue("Bring a window forward.") }
+            let review = name == "escape" ? Review(kind: .shortcut, title: "Press Escape in \(appName)?", details: key.display) : nil
+            return DesktopProposal(review: review, app: appName) {
+                try Sight.guardTarget(app, identity)
+                guard let current = root.windowWithFocus, CFEqual(current.element, window.element),
+                      FocusSnapshot.neutralModifiers else { throw MacIssue("The window or modifiers changed.") }
+                let before = Witness(app: root)
+                try LocalInput.send(key, to: identity.pid)
+                return try await Self.evidence(before, app: app, id: identity, summary: "Pressed " + key.display + ".")
+            }
         case .insert(let text):
             if policy.guide { return DesktopProposal { Outcome("Click the text field, then dictate your text.") } }
             let focus = FocusSnapshot.current(prepareElectron: true)
@@ -268,21 +285,51 @@ final class Desktop: DesktopService {
         return (candidates, nodes, stack.isEmpty)
     }
 
-    private func target(_ label: String, app: NSRunningApplication, identity: ProcessIdentity,
+    private func target(_ requested: String, app: NSRunningApplication, identity: ProcessIdentity,
                         policy: ControlPolicy, pointOnly: Bool) async throws -> DesktopProposal {
         let appName = app.localizedName ?? "the active app"
         let identifier = app.bundleIdentifier ?? ""
+        let choice = TargetChoice(requested)
+        let label = choice.label
         guard (1...200).contains(label.count), !label.contains("\n") else { throw MacIssue("Describe a single visible control.") }
         if !pointOnly && (identifier == AppNames.mail || identifier == AppNames.t3) && ControlLabel.highImpact(label) {
             throw MacIssue("Use the direct voice command to send mail or start work in T3.")
+        }
+        if choice.pointer || choice.grid != nil {
+            guard ![AppNames.mail, AppNames.t3].contains(identifier) else { throw MacIssue("Name the control in this app.") }
+            let pointer = Displays.pointer
+            let frame = try await Sight.frame(for: app, identity: identity, wholeDisplay: false)
+            let location: CGPoint
+            if let grid = choice.grid {
+                guard let center = TargetChoice.center(grid, in: frame.windowBounds) else {
+                    throw MacIssue("Say “click grid five” using one to nine, left to right, top to bottom.")
+                }
+                location = center
+            } else { location = pointer }
+            guard let point = frame.mapping.toShot(location.x, location.y),
+                  Apps.window(location, excluding: [getpid()])?.1 == frame.windowID else {
+                throw MacIssue("The pointer isn’t over the active window. Name a control instead.")
+            }
+            return try marked(frame, point: point, label: label, method: choice.pointer ? "Pointer" : "Window grid", app: app, identity: identity, pointOnly: pointOnly)
         }
         if FocusSnapshot.electronApps.contains(identifier) { _ = FocusSnapshot.current(prepareElectron: true) }
         let (candidates, nodes, complete) = try await DispatchQueue.global(qos: .userInitiated).work { stop in
             try Self.controls(app, id: identity, stop: stop)
         }
         try Sight.guardTarget(app, identity)
-        switch ControlLabel.match(label, candidates: candidates, complete: complete) {
-        case .ambiguous: throw MacIssue("More than one control says “\(label)”. Describe its row or location.")
+        var match = ControlLabel.match(label, candidates: candidates, complete: complete)
+        if let ordinal = choice.index, complete {
+            let hits = candidates.indices.filter { i in candidates[i].names.contains { $0.folded == label.folded } }
+            if !hits.isEmpty {
+                let frames = hits.compactMap { nodes[$0].frame }
+                guard frames.count == hits.count, let i = TargetChoice.ordered(frames, index: ordinal) else {
+                    throw MacIssue("I couldn’t identify that numbered control.")
+                }
+                match = candidates[hits[i]].enabled ? .exact(hits[i]) : .disabled
+            }
+        }
+        switch match {
+        case .ambiguous: throw MacIssue("More than one control says “\(label)”. Say “click the second \(label)” or describe its location.")
         case .disabled: throw MacIssue("“\(label)” is disabled.")
         case .exact(let index):
             let node = nodes[index]
@@ -292,7 +339,7 @@ final class Desktop: DesktopService {
             if [AppNames.mail, AppNames.t3].contains(identifier), candidates[index].names.contains(where: ControlLabel.highImpact) {
                 throw MacIssue("Use the direct voice command for this action.")
             }
-            let review = candidates[index].safeWithoutReview ? nil :
+            let review = choice.index == nil && candidates[index].safeWithoutReview ? nil :
                 Review(kind: .click, title: "Click “\(label)” in \(appName)?", details: candidates[index].names.joined(separator: " · "))
             return DesktopProposal(review: review, point: point, app: appName) {
                 try Sight.guardTarget(app, identity)
@@ -315,8 +362,14 @@ final class Desktop: DesktopService {
         guard policy.dexter || (policy.cloudVision && policy.planner) else {
             throw MacIssue("I can’t find that control in Accessibility. Enable Dexter to use visual targeting.")
         }
-        var frame = try await Sight.frame(for: app, identity: identity, wholeDisplay: policy.scope == .screen && policy.dexter)
+        let frame = try await Sight.frame(for: app, identity: identity, wholeDisplay: false)
         let labels = try await frame.visibleLabels(matching: label)
+        if let ordinal = choice.index {
+            guard let i = TargetChoice.ordered(labels, index: ordinal) else { throw MacIssue("I couldn’t verify that numbered label.") }
+            let point = CGPoint(x: labels[i].midX, y: labels[i].midY)
+            return try marked(frame, point: point, label: requested, method: "On-device text recognition",
+                              app: app, identity: identity, pointOnly: pointOnly)
+        }
         guard labels.count <= 1 else { throw MacIssue("I see multiple matches. Describe the row or location.") }
         var point: CGPoint?
         var method = "Dexter"
@@ -334,9 +387,13 @@ final class Desktop: DesktopService {
         }
         if point == nil, policy.cloudVision, policy.planner {
             // Even with Whole Screen selected, never upload the full desktop.
-            frame = try await Sight.frame(for: app, identity: identity, wholeDisplay: false)
-            point = try await planner.locate(label, jpeg: frame.jpeg(), width: frame.width, height: frame.height)
-            method = "ChatGPT vision"
+            return DesktopProposal(app: appName, locateAfterConsent: { [self] in
+                try Sight.guardTarget(app, identity)
+                guard let point = try await planner.locate(label, jpeg: frame.jpeg(), width: frame.width, height: frame.height)
+                else { throw MacIssue("I couldn’t identify that control.") }
+                return try marked(frame, point: point, label: label, method: "ChatGPT vision", app: app,
+                                  identity: identity, pointOnly: pointOnly)
+            }, perform: { throw MacIssue("Image sharing needs consent.") })
         }
         let safeScene = frame
         guard let point, safeScene.windowBounds.contains(safeScene.global(point)) else {
@@ -345,8 +402,17 @@ final class Desktop: DesktopService {
         if let text = labels.first, !text.insetBy(dx: -28, dy: -18).contains(point) {
             throw MacIssue("The label and pointer disagree. I didn’t click.")
         }
+        return try marked(safeScene, point: point, label: label, method: method, app: app, identity: identity, pointOnly: pointOnly)
+    }
+
+    private func marked(_ safeScene: VisualFrame, point: CGPoint, label: String, method: String,
+                        app: NSRunningApplication, identity: ProcessIdentity, pointOnly: Bool) throws -> DesktopProposal {
+        let appName = app.localizedName ?? "the active app"
+        let identifier = app.bundleIdentifier ?? ""
         try Sight.guardTarget(app, identity)
         let global = safeScene.global(point)
+        guard safeScene.windowBounds.contains(global), Apps.window(global, excluding: [getpid()])?.1 == safeScene.windowID
+        else { throw MacIssue("That spot is outside the active window or covered.") }
         let axHit = AXNode.application(pid: identity.pid).element(at: global)
         if axHit?.insideProtectedControl == true { throw MacIssue("That control is protected.") }
         if pointOnly { return DesktopProposal(point: global, app: appName) { Outcome("Here’s the likely location of \(label).") } }

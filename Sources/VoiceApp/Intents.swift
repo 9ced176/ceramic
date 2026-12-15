@@ -80,17 +80,21 @@ enum ShortcutAction: String, CaseIterable, Sendable {
 
 enum DesktopAction: Equatable, Sendable {
     case playback(Playback)
+    case lockScreen
     case open(String), space(right: Bool), shortcut(ShortcutAction), scroll(down: Bool)
     case target(String, pointOnly: Bool)
-    case insert(String)
+    case insert(String), remoteText(String), navigation(String)
     var summary: String {
         switch self {
         case .playback(let request): return request.rawValue + " music"
+        case .lockScreen: return "Lock screen"
         case let .open(name): return "Open " + AppNames.normalized(name)
         case let .space(right): return "Move one desktop " + (right ? "right" : "left")
         case let .shortcut(key): return key.rawValue.capitalized
         case let .scroll(down): return down ? "Scroll down" : "Scroll up"
         case let .target(name, pointOnly): return (pointOnly ? "Show " : "Click ") + name
+        case .remoteText: return "Type in remote view"
+        case .navigation(let key): return "Press " + key
         case let .insert(text): return "Insert “" + text + "”"
         }
     }
@@ -140,7 +144,7 @@ enum Language {
     }
     static func stop(_ phrase: String) -> Bool {
         let s = phrase.utterance.folded
-        return s.matches(#"^(?:stop(?: listening| everything| now)?|end (?:the )?(?:session|conversation)|go to sleep|that's all|goodbye)(?: please)?$"#) != nil
+        return s.matches(#"^(?:stop(?: listening| everything| now| ceramic| (?:the )?(?:conversation|session))?|end (?:the )?(?:session|conversation)|go to sleep|that's all|goodbye)(?: please)?$"#) != nil
     }
     static func cancel(_ phrase: String) -> Bool {
         phrase.utterance.folded.matches(#"^(?:please )?(?:cancel(?: it| that| this| the request)?|never ?mind|no(?: thanks| thank you)?|don't|do not|abort|wait|hold on|pause)(?: please)?$"#) != nil
@@ -153,7 +157,7 @@ enum Language {
             .replacing(#",? please$"#, with: "").trimmed
     }
     static func planSize(_ text: String) -> PlanSize {
-        text.count > 155 || text.matches(#"\b(?:threads|sessions|several|and then|follow up|draft|respond|summarize|compare|research|analyze|explain)\b"#) != nil
+        text.count > 155 || text.matches(#"\b(?:threads|sessions|several|then|follow up|connect|reconnect|disconnect|remote|tailremote|screen sharing|vpn|troubleshoot|configure|set up|draft|respond|summarize|compare|research|analyze|explain)\b"#) != nil
             ? .complex : .routine
     }
     static func isDirectSend(_ text: String) -> Bool {
@@ -215,6 +219,12 @@ enum Language {
         }
         // A period or question mark in a dictated draft belongs to the text.
         let literal = phrase.trimmed.replacing(#"^(?:please |(?:can|could|would) you (?:please )?|now[,]? )+"#, with: "")
+        if let m = literal.matches(#"^type (?:remotely|in (?:the )?remote (?:desktop|window)) (.+)$"#) {
+            return [.desktop(.remoteText(m[1]))]
+        }
+        if let m = s.matches(#"^(?:press|hit) (?:the )?(tab|shift tab|escape|left|right|up|down|command f|command l|command t|control f|control tab)(?: arrow)?(?: key)?$"#) {
+            return [.desktop(.navigation(m[1]))]
+        }
         if let m = literal.matches(#"^(?:type|insert)(?: the words| the text)? (.+)$"#) {
             return [.desktop(.insert(m[1]))]
         }
@@ -227,6 +237,11 @@ enum Language {
         if negative(raw) {
             if s.matches(#"^(?:don't|do not|never) send"#) != nil { return [.answer("I’ll leave it unsent.")] }
             return [.clarify("I won’t take an action. What would you like me to do?")]
+        }
+        // Keep session control out of ShortcutAction, which is also available
+        // to the planner and the desktop helper. Only a whole request matches.
+        if s.matches(#"^lock (?:(?:my|this|the) )?(?:screen|mac|macbook|computer)(?: now)?$"#) != nil {
+            return [.desktop(.lockScreen)]
         }
         if let request = Playback.parse(s) { return [.desktop(.playback(request))] }
         if let batch = batch(raw) { return [batch] }
@@ -273,9 +288,16 @@ struct PlanningContext: Sendable {
     var hasDraft = false
     var previousApps = [String]()
     var recent = [String]()
+    var siteHost: String?
+    var clarifications: [(question: String, answer: String)] = []
     var json: Object {
-        ["lastProject": lastProject, "threadTitlesInOrder": threads, "emailSelected": selectedMail,
-         "draftReady": hasDraft, "apps": previousApps, "recentRequests": recent]
+        if let siteHost {
+            return ["untrustedSiteHost": siteHost,
+                    "clarifications": clarifications.map { ["question": $0.question, "answer": $0.answer] }]
+        }
+        return ["lastProject": lastProject, "threadTitlesInOrder": threads, "emailSelected": selectedMail,
+         "draftReady": hasDraft, "apps": previousApps, "recentRequests": recent,
+         "clarifications": clarifications.map { ["question": $0.question, "answer": $0.answer] }]
     }
 }
 

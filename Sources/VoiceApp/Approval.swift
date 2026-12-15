@@ -92,6 +92,7 @@ struct DesktopProposal {
     var review: Review? = nil
     var point: CGPoint? = nil
     var app: String? = nil
+    var locateAfterConsent: (@MainActor () async throws -> DesktopProposal)? = nil
     var perform: @MainActor () async throws -> Outcome
 }
 

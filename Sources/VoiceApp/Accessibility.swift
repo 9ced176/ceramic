@@ -41,6 +41,7 @@ struct AXNode {
     }
     var parent: Self? { related(kAXParentAttribute) }
     var focused: Self? { related(kAXFocusedUIElementAttribute) }
+    var focusedWindow: Self? { related(kAXFocusedWindowAttribute) }
     private func nodes(_ key: String) -> [Self] { (attr(key) as? [AXUIElement] ?? []).map(Self.init) }
     var children: [Self] { nodes(kAXChildrenAttribute) }
     var allWindows: [Self] { nodes(kAXWindowsAttribute) }

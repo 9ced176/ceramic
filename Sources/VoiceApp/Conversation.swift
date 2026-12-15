@@ -54,13 +54,29 @@ struct SessionMemory {
 /// review handles are local, session-scoped and invalidated on interruption.
 @MainActor
 final class Conversation {
+    private struct Advice {
+        let site: ActiveSite
+        let original: String
+        let deadline: Double
+        var history: [(question: String, answer: String)] = []
+        var prompt = ""
+    }
+    private var followUp: Advice?
+    private var shown: (label: String, point: CGPoint, expires: Double)?
+    private var expectedPoint: CGPoint?
+    private let activeSite: (Scope) -> ActiveSite?
+    var observeScreen: ((String, ControlPolicy) async throws -> ScreenContext)?
     private enum Question {
+        case screen(ScreenContext, Double)
+        case locate(DesktopProposal, Double)
+        case siteConsent(Advice)
+        case siteDetail(Advice)
         case assignments(String, Int, [String])
         case project([String], [Project])
         case message([MailHit])
         case thread(Step)
         case paragraph(Int, [Int])
-        case rephrase(String, String)
+        case rephrase(String, String, [(question: String, answer: String)])
     }
     private enum Pending {
         case launch(Project, [String])
@@ -91,7 +107,9 @@ final class Conversation {
 
     init(planner: PlanningService, desktop: DesktopService, mail: MailService, t3: ThreadService,
          ledger: Receipts, now: @escaping () -> Double = { Timebase.now },
+         activeSite: @escaping (Scope) -> ActiveSite? = { _ in nil },
          subscription: @escaping () async -> Bool) {
+        self.activeSite = activeSite
         self.planner = planner
         self.desktop = desktop
         self.mail = mail
@@ -108,6 +126,9 @@ final class Conversation {
         version &+= 1
         todo = []
         question = nil
+        followUp = nil
+        shown = nil
+        expectedPoint = nil
         pending = nil
         approval = nil
         possibleEffect = nil
@@ -184,14 +205,31 @@ final class Conversation {
         if raw.folded.hasPrefix("confirm ") || ["yes", "go ahead", "do it", "approve"].contains(raw.utterance.folded) {
             return .message("There’s nothing waiting for approval.")
         }
-        guard raw.count <= 8000, raw == raw.displaySafe, confidence >= 0.38 else {
+        guard raw.count <= 8000, raw == raw.displaySafe, confidence >= 0.38,
+              confidence >= 0.6 || Language.direct(raw) != [.desktop(.lockScreen)] else {
             CommandEvent.rejectedInput.record()
             return .ask("Please repeat that request.")
         }
         version &+= 1
         let token = version
         do {
+            let mark = shown
+            shown = nil
+            expectedPoint = nil
+            let previous = followUp
+            followUp = nil
             if let question {
+                if case .siteConsent(let advice) = question, confidence < 0.6 || (voiceBegan ?? timestamp) < advice.deadline - 90 {
+                    return .ask("Share \(advice.site.host) with ChatGPT? Say “share domain” or “cancel”.")
+                }
+                if case .locate(_, let deadline) = question, confidence < 0.6 || (voiceBegan ?? timestamp) < deadline - 45 {
+                    interrupt()
+                    return .message("No image shared.")
+                }
+                if case .screen(_, let deadline) = question, confidence < 0.6 || (voiceBegan ?? timestamp) < deadline - 45 {
+                    interrupt()
+                    return .message("I didn’t hear clear consent. No image shared.")
+                }
                 self.question = nil
                 return try await answer(question, words: raw, token: token)
             }
@@ -200,21 +238,49 @@ final class Conversation {
             if let followUp = mailFollowUp(raw) {
                 CommandEvent.localRoute.record()
                 todo = [followUp]
+            } else if let observeScreen, ScreenContext.explicit(raw) {
+                return try await inspect(raw, observeScreen, token: token)
             } else if let fast = Desktop.directSteps(raw, spoken: voiceBegan != nil) {
                 CommandEvent.localRoute.record()
-                todo = fast
+                if let mark, mark.expires > timestamp, fast.count == 1,
+                   case .desktop(.target(let label, false)) = fast[0], label.folded == "that" {
+                    expectedPoint = mark.point
+                    todo = [.desktop(.target(mark.label, pointOnly: false))]
+                } else { todo = fast }
             } else {
+                if !policy.planner, let observeScreen, ScreenContext.contextual(raw) {
+                    return try await inspect(raw, observeScreen, token: token)
+                }
                 guard policy.planner else { throw MacIssue("Try a direct command or turn on ChatGPT planning in Settings.") }
+                if let previous, previous.deadline > timestamp,
+                   raw.matches(#"^(?:(?:and |then )?what(?:’s|\x27s| is)? next\b|(?:and |then |how |what |does |can |why |where ).*\b(?:it|that|this|there|next step)\b)"#) != nil {
+                    return try await advise(previous, reply: raw, token: token)
+                }
+                if ActiveSite.relevant(raw), let site = activeSite(policy.scope) {
+                    let advice = Advice(site: site, original: raw, deadline: timestamp + 90)
+                    return ask(.siteConsent(advice), "Share \(site.host) with ChatGPT for this question and follow-ups?",
+                               "Domain only. Say “share domain” or “cancel”.",
+                               voice: "Share the domain \(site.host) with ChatGPT for this question and follow-ups? Say share domain or cancel.")
+                }
+                if let observeScreen, ScreenContext.contextual(raw) {
+                    return try await inspect(raw, observeScreen, token: token)
+                }
                 CommandEvent.plannerRoute.record()
                 onProgress("Planning with ChatGPT…")
                 let result = try await planner.resolve(raw, context: memory.context)
                 try check(token)
                 todo = result
             }
+            let todoContainsLiteral = todo.contains { step in
+                switch step {
+                case .desktop(.insert), .desktop(.remoteText): return true
+                default: return false
+                }
+            }
             let response = try await advance(token)
             // Only refer back to requests. Never put email bodies or dictated text
             // into a subsequent planning turn.
-            if version == token, !raw.folded.hasPrefix("type "), !raw.folded.hasPrefix("insert ") {
+            if version == token, !todoContainsLiteral, !Language.short(raw).folded.hasPrefix("type "), !Language.short(raw).folded.hasPrefix("insert ") {
                 memory.recent = Array((memory.recent + [raw.abbreviated(220)]).suffix(3))
             }
             return response
@@ -285,9 +351,72 @@ final class Conversation {
         }
     }
 
+    private func inspect(_ words: String, _ observe: (String, ControlPolicy) async throws -> ScreenContext,
+                         token: UInt64) async throws -> Feedback {
+        onProgress("Reading the screen locally…")
+        let view = try await observe(words, policy)
+        try check(token)
+        guard view.valid() else { throw MacIssue("The window changed. Ask again.") }
+        guard policy.planner, policy.cloudVision, view.explain != nil else {
+            return .message(view.title, view.local, voice: view.title + ". " + view.local)
+        }
+        let prompt = "Share one screenshot with ChatGPT? \(view.title)"
+        let warning = "Includes visible private information. Say “share screenshot” or “cancel”."
+        return ask(.screen(view, now() + 45), prompt, warning + "\n" + view.local, voice: prompt + ". " + warning)
+    }
+
+    // Site-informed results never enter the action queue or general session history.
+    private func advise(_ input: Advice, reply: String? = nil, token: UInt64) async throws -> Feedback {
+        guard policy.planner, now() < input.deadline, activeSite(policy.scope) == input.site else {
+            return .message("Site access expired or the page changed. Ask again with the page in front.")
+        }
+        var advice = input
+        if let reply { advice.history.append((advice.prompt, reply)) }
+        let context = PlanningContext(siteHost: advice.site.host, clarifications: advice.history)
+        onProgress("Getting guidance from ChatGPT…")
+        let steps = try await planner.resolve(advice.original, context: context)
+        try check(token)
+        guard steps.count == 1 else { throw MacIssue("I couldn’t verify the site guidance.") }
+        switch steps[0] {
+        case .answer(let text):
+            advice.prompt = text
+            if advice.history.count < 2 { followUp = advice }
+            return .message(advice.site.host, text, voice: text)
+        case .clarify(let text) where advice.history.count < 2 && text.utterance.folded != advice.prompt.utterance.folded:
+            advice.prompt = text
+            return ask(.siteDetail(advice), text)
+        default: throw MacIssue("I couldn’t resolve that site question. Nothing was run.")
+        }
+    }
+
     private func answer(_ question: Question, words: String, token: UInt64) async throws -> Feedback {
         let number = Language.answerNumber(words)
         switch question {
+        case .locate(let proposal, let deadline):
+            guard words.utterance.folded == "share screenshot", policy.planner, policy.cloudVision,
+                  now() < deadline, let locate = proposal.locateAfterConsent else {
+                interrupt()
+                return .message("No image shared.")
+            }
+            let target = try await locate()
+            try check(token)
+            desktop.highlight(target.point)
+            if let review = target.review { return propose(review, .desktop(target)) }
+            let result = try await target.perform()
+            try check(token)
+            return try await advance(token, last: .message(result.text))
+        case .screen(let view, let deadline):
+            guard words.utterance.folded == "share screenshot", policy.planner, policy.cloudVision,
+                  now() < deadline, view.valid(), let explain = view.explain else { return .message("No image shared.") }
+            onProgress("Asking ChatGPT about the screenshot…")
+            let text = try await explain()
+            try check(token)
+            return .message(view.title, text, voice: text)
+        case .siteConsent(let advice):
+            guard words.utterance.folded == "share domain" else { return .message("No site shared.") }
+            return try await advise(advice, token: token)
+        case .siteDetail(let advice):
+            return try await advise(advice, reply: words, token: token)
         case let .assignments(project, count, tasks):
             let input = Language.short(words)
             let additions: [String]
@@ -334,14 +463,27 @@ final class Conversation {
             else if let filter = MailExcerpt.parse(words) { choice = filter }
             else { return askParagraph(thread, options: options, paragraphs: selected.paragraphs) }
             todo.insert(.handoff(thread, choice), at: 0)
-        case let .rephrase(previous, prompt):
-            if let fast = Language.direct(words) { todo = fast }
-            else {
+        case let .rephrase(previous, prompt, history):
+            if let fast = Language.direct(words) {
+                CommandEvent.localRoute.record()
+                todo = fast
+            } else {
                 guard policy.planner else { throw MacIssue("Please ask for a complete command.") }
                 onProgress("Resolving your answer…")
-                let clarified = "Original request: \(previous)\nClarification: \(prompt)\nUser's answer: \(words)"
-                let steps = try await planner.resolve(clarified, context: memory.context)
+                var context = memory.context
+                context.clarifications = history + [(prompt, words)]
+                CommandEvent.followUpPlan.record()
+                let steps = try await planner.resolve(previous, context: context)
                 try check(token)
+                if case let .clarify(next) = steps.first {
+                    guard context.clarifications.count < 2,
+                          next.utterance.folded != prompt.utterance.folded else {
+                        CommandEvent.clarificationLimit.record()
+                        interrupt()
+                        return .failure("I couldn’t resolve that request. Nothing was run. Try naming the app and the specific action.")
+                    }
+                    return ask(.rephrase(previous, next, context.clarifications), next)
+                }
                 todo = steps
             }
             request = words
@@ -459,6 +601,19 @@ final class Conversation {
                 onProgress(action.summary.abbreviated(80))
                 let proposal = try await desktop.prepare(action, policy: policy)
                 try check(token)
+                if proposal.locateAfterConsent != nil {
+                    guard expectedPoint == nil, policy.cloudVision, policy.planner else { throw MacIssue("Name the control again.") }
+                    let prompt = "Share a screenshot of the \(proposal.app ?? "active") window with ChatGPT to find this control?"
+                    let detail = "Includes visible private information. Say “share screenshot” or “cancel”."
+                    return ask(.locate(proposal, now() + 45), prompt, detail, voice: prompt + " " + detail)
+                }
+                if let expectedPoint {
+                    guard proposal.point == expectedPoint else { throw MacIssue("The marked target moved. Name it again.") }
+                    self.expectedPoint = nil
+                }
+                if case .target(let label, true) = action, let point = proposal.point, todo.isEmpty {
+                    shown = (label, point, now() + 20)
+                }
                 desktop.highlight(proposal.point)
                 if let review = proposal.review { return propose(review, .desktop(proposal)) }
                 let result = try await proposal.perform()
@@ -593,7 +748,7 @@ final class Conversation {
             case .list:
                 feedback = memory.threads.isEmpty ? .message("No threads in this session.") :
                     .message("Session threads", memory.threadList, voice: memory.threadList.abbreviated(500))
-            case .clarify(let prompt): return ask(.rephrase(request, prompt), prompt)
+            case .clarify(let prompt): return ask(.rephrase(request, prompt, []), prompt)
             case .answer(let reply): feedback = .message(reply)
             }
         }

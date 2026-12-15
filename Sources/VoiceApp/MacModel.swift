@@ -150,7 +150,6 @@ final class MacModel: ObservableObject {
     private var forget: Task<Void, Never>?
     private var streamVersion = 0
     private var turnVersion = 0
-    private var lastSpeech = Timebase.now
     private var lastPacket = Timebase.now
     private var interruptedEffect: String?
 
@@ -171,7 +170,11 @@ final class MacModel: ObservableObject {
         let desktop = screen ?? Desktop(dexter: dexter, planner: planner)
         self.desktop = desktop
         self.conversation = workflow ?? Conversation(planner: planner, desktop: desktop, mail: Superhuman(codex: codex),
-                                     t3: T3(), ledger: Receipts(storage: storage), subscription: { await codex.status().usable })
+                                     t3: T3(), ledger: Receipts(storage: storage),
+                                     activeSite: { isolated ? nil : ActiveSite.read($0) }, subscription: { await codex.status().usable })
+        if !isolated && workflow == nil {
+            conversation.observeScreen = { try await ScreenContext.observe($0, policy: $1, planner: planner) }
+        }
         conversation.onProgress = { [weak self] label in self?.working = label }
         dexter.onState = { [weak self] state in self?.dexterState = state }
         voice.onChange = { [weak self] talking in self?.speaking = talking }
@@ -206,7 +209,7 @@ final class MacModel: ObservableObject {
             }.store(in: &subscriptions)
         }
         let distributed = DistributedNotificationCenter.default()
-        distributed.publisher(for: Notification.Name("com.apple.screenIsLocked")).receive(on: DispatchQueue.main)
+        distributed.publisher(for: ScreenLock.didLock).receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.suspend(.lock) }.store(in: &subscriptions)
         distributed.publisher(for: Notification.Name("com.apple.screenIsUnlocked")).receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.resume(.lock) }.store(in: &subscriptions)
@@ -498,7 +501,6 @@ final class MacModel: ObservableObject {
             capturing = true
             elapsed = 0
             preview = ""
-            lastSpeech = started
             lastPacket = started
             streamVersion &+= 1
             let id = streamVersion
@@ -519,11 +521,8 @@ final class MacModel: ObservableObject {
                         self.show(.failure("Stopped for privacy."))
                         return
                     }
-                    if selected == .assistant, Timebase.now - self.lastSpeech > 900, !self.busy {
-                        self.stop(clear: true)
-                        self.show(.message("Assistant stopped after 15 minutes of silence."))
-                        return
-                    }
+                    // The session lasts until Stop or a privacy/device boundary.
+                    // Reviews and conversation memory expire independently.
                     if Timebase.now - self.lastPacket > 30 {
                         self.stop()
                         self.show(.failure("No audio is coming through. Check your microphone in Sound settings."))
@@ -702,7 +701,6 @@ final class MacModel: ObservableObject {
                     // Bind approval to capture time, never to the time a
                     // delayed decode reaches the front of the queue.
                     start = endingAt - EchoGate.onsetLookback
-                    lastSpeech = Timebase.now
                     overlap = voice.overlaps(start)
                     if !overlap && !isolated && settings.policy.planner { codex.preparePlanning() }
                     if !overlap && busy {
@@ -723,7 +721,6 @@ final class MacModel: ObservableObject {
                         CommandEvent.echoFiltered.record()
                         continue
                     }
-                    lastSpeech = Timebase.now
                     submit(text, began: start, confidence: result.confidence, spoken: true)
                 }
             }

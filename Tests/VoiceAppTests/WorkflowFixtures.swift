@@ -6,11 +6,13 @@ import Testing
 final class SyntheticPlanner: PlanningService {
     var steps = [Step]()
     var requests: [String] = []
+    var contexts: [PlanningContext] = []
     var compositions: [String] = []
     var composeResult = "I’m reviewing the layout and writing a short guide."
     var pause = false
     func resolve(_ request: String, context: PlanningContext) async throws -> [Step] {
         requests.append(request)
+        contexts.append(context)
         if pause { try await Task.sleep(for: .seconds(12)) }
         return steps
     }
@@ -31,15 +33,28 @@ final class SyntheticDesktop: DesktopService {
     var verified = true
     var stale = false
     var clicksNeedReview = true
+    var needsImage = false
+    var imageCount = 0
     var fail = false
     func prepare(_ action: DesktopAction, policy: ControlPolicy) async throws -> DesktopProposal {
         if fail { throw MacIssue("Synthetic app unavailable.") }
+        if needsImage {
+            return DesktopProposal(app: "Fixture", locateAfterConsent: {
+                self.imageCount += 1
+                self.needsImage = false
+                return try await self.prepare(action, policy: policy)
+            }, perform: { throw MacIssue("Missing consent") })
+        }
         prepared.append(action)
         let review: Review?
         if case .target(_, false) = action, !policy.guide && clicksNeedReview {
             review = Review(kind: .click, title: "Click once?", details: action.summary)
+        } else if case .remoteText(let text) = action {
+            review = Review(kind: .insert, title: "Type remotely?", details: text)
         } else { review = nil }
-        return DesktopProposal(review: review, point: review == nil ? nil : CGPoint(x: 10, y: 20), app: "Fixture") {
+        let point: CGPoint?
+        if case .target = action { point = CGPoint(x: 10, y: 20) } else { point = nil }
+        return DesktopProposal(review: review, point: point, app: "Fixture") {
             try Task.checkCancellation()
             if self.stale { throw MacIssue("Target changed.") }
             if !policy.guide { self.ran.append(action) }
@@ -126,11 +141,18 @@ final class Harness {
     var now = 150.0
     var subscription = true
     var policy = ControlPolicy()
+    var site: ActiveSite?
+    var siteReads = 0
     var liveTime: Bool
     static let batch = ["Review the menu", "Check the layout", "Write a short guide"]
     init(liveTime: Bool = false) { self.liveTime = liveTime }
     lazy var session = Conversation(planner: planner, desktop: screen, mail: mail, t3: disposableService ?? t3, ledger: ledger,
                                      now: { [unowned self] in liveTime ? Timebase.now : now },
+                                     activeSite: { [unowned self] scope in
+                                         guard scope.permits(AppNames.dia) else { return nil }
+                                         siteReads += 1
+                                         return site
+                                     },
                                      subscription: { [unowned self] in subscription })
     func hear(_ text: String, confidence: Float = 1) async -> Feedback {
         now += 0.6

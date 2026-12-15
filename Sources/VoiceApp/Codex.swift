@@ -1,6 +1,9 @@
 import Foundation
 
-enum PlanSize { case routine, complex }
+enum PlanSize {
+    case routine, complex
+    var commandEffort: String { self == .complex ? "medium" : "low" }
+}
 struct SubscriptionModels: Equatable {
     let routine: String
     let complex: String
@@ -228,7 +231,7 @@ final class CodexSession: MailConnection {
         try requireSubscription()
     }
 
-    func plan(_ prompt: String, instructions: String, schema: Object, size: PlanSize,
+    func plan(_ prompt: String, instructions: String, schema: Object, size: PlanSize, effort: String,
               jpeg: Data? = nil) throws -> Object {
         guard role == .planning else { throw MacIssue("The mail connection cannot run a model.") }
         let model = models.name(for: size)
@@ -241,7 +244,7 @@ final class CodexSession: MailConnection {
         }
         let started = try request("turn/start", [
             "threadId": id, "input": input, "outputSchema": schema,
-            "serviceTierForTurn": "default", "effort": "low"
+            "serviceTierForTurn": "default", "effort": effort
         ])
         let turnID = started.object("turn").string("id")
         let deadline = Timebase.now + 65
@@ -318,9 +321,9 @@ final class Codex: @unchecked Sendable {
         try await connector.work { token in try action(CodexSession(.mail, stop: token)) }
     }
     func plan(_ prompt: String, instructions: String, schema: Object,
-              size: PlanSize, jpeg: Data? = nil) async throws -> Object {
+              size: PlanSize, effort: String = "low", jpeg: Data? = nil) async throws -> Object {
         try await planning.work { token in
-            try self.takePlanner(token).plan(prompt, instructions: instructions, schema: schema, size: size, jpeg: jpeg)
+            try self.takePlanner(token).plan(prompt, instructions: instructions, schema: schema, size: size, effort: effort, jpeg: jpeg)
         }
     }
 }

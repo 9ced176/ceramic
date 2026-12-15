@@ -456,3 +456,36 @@ struct ConversationTests {
         try second.reserve(key, duration: 120, now: 141)
     }
 }
+
+extension ConversationTests {
+    @Test func connectionPlanningRetainsAnswers() async throws {
+        let h = Harness()
+        let goal = "Connect to Tail remote"
+        #expect(Language.planSize(goal) == .complex)
+        #expect(Language.planSize("Open Safari then zoom in") == .complex)
+        #expect(Language.planSize("What time is it?") == .routine)
+        #expect(Language.direct("Open Tailscale") == [.desktop(.open("Tailscale"))])
+        h.planner.steps = [.clarify("Which app?")]
+        _ = await h.hear(goal)
+        h.planner.steps = [.clarify("Which device?")]
+        _ = await h.hear("Tailscale")
+        h.planner.steps = [.answer("Use the connection menu.")]
+        let result = await h.hear("This Mac")
+        #expect(result.kind == .message)
+        #expect(h.planner.requests == [goal, goal, goal])
+        let context = try #require(h.planner.contexts.last)
+        #expect(context.clarifications.map(\.answer) == ["Tailscale", "This Mac"])
+        #expect(!h.session.waiting && h.screen.prepared.isEmpty)
+    }
+
+    @Test func repeatedQuestionStopsAndDisabledPlannerStaysLocal() async {
+        let h = Harness()
+        h.planner.steps = [.clarify("Which app?")]
+        _ = await h.hear("Connect to Tail remote")
+        let result = await h.hear("Tailscale")
+        #expect(result.kind == .failure && !h.session.waiting)
+        h.policy.planner = false
+        _ = await h.hear("Connect to Tail remote")
+        #expect(h.planner.requests.count == 2 && h.screen.prepared.isEmpty)
+    }
+}

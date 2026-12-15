@@ -172,6 +172,11 @@ struct OrbView: View {
                     workingPill(working)
                 } else if showHoverControls {
                     hoverPill
+                } else if model.capturing && model.mode == .assistant && !model.settings.policy.guide {
+                    Text(model.speaking ? "Speaking" : "Listening · Say “stop”")
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(panelSurface(12))
                 } else if model.capturing && model.settings.policy.guide {
                     guideBadge
                 }

@@ -38,3 +38,25 @@ extension PlanningTimingTests {
         }
     }
 }
+
+extension PlanningTimingTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VOICE_TEST_PLANNER_TURNS"] == "1"))
+    func remotePlanningWithoutExecution() async throws {
+        let planner = Planner(codex: Codex())
+        let goal = "Connect to Tail remote"
+        let first = try await planner.resolve(goal, context: .init())
+        print("Synthetic initial plan", first)
+        guard case .clarify(let question) = first.first else {
+            Issue.record("Ask for the remote computer before attempting setup")
+            return
+        }
+        let context = PlanningContext(clarifications: [(question, "My office Mac mini, using Tailscale. I am viewing from Dia.")])
+        let next = try await planner.resolve(goal, context: context)
+        print("Synthetic follow-up plan", next)
+        guard case .answer(let guidance) = next.first else {
+            Issue.record("Expected browser guidance without execution")
+            return
+        }
+        #expect(guidance.folded.contains("tailremote") && next.count == 1)
+    }
+}

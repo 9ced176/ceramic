@@ -431,10 +431,10 @@ struct SettingsSurface: View {
                     model.settings.policy.planner = $0
                     if !$0 { model.settings.policy.cloudVision = false }
                 }))
-                Toggle("Allow cloud vision for a missing control", isOn: $model.settings.policy.cloudVision)
+                Toggle("Allow cloud vision for controls and screen questions", isOn: $model.settings.policy.cloudVision)
                     .disabled(!model.settings.policy.planner)
             } footer: {
-                Text("Planning can share your command and recent requests. Writing a reply with ChatGPT shares the selected message and task context. Optional vision sends one app window if local targeting fails. API keys are disabled.")
+                Text("Planning can share your command and recent requests. Writing a reply with ChatGPT shares the selected message and task context. Cloud vision asks before sharing one app window if local targeting fails. Screen questions ask before sharing a screenshot of the active display or scoped window. API keys are disabled.")
             }
             Section {
                 Toggle("Start and update T3 threads", isOn: $model.settings.policy.allowT3)
