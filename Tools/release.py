@@ -39,6 +39,15 @@ def identity(app):
                            text=True).split("\nCDHash=")[1].splitlines()[0]
 
 
+def verify_speech_access(bundle):
+    assets = bundle / "Contents/Resources/Assets"
+    for record in json.loads(Path("Resources/Models.json").read_text()):
+        if record["path"].startswith(("ultra/", "vad/")):
+            path = assets / record["path"]
+            require(path.is_file() and (path.stat().st_mode & 0o777) == 0o644,
+                    "Check packaged speech access for " + record["path"])
+
+
 def sha(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -110,12 +119,14 @@ requirement = sp.check_output(["codesign", "-dr", "-", app], stderr=sp.STDOUT, t
 require('identifier "local.desktop.voice" and certificate leaf = H"25d9965739f199dccaf40ec432dee159fe97c60d"'
         in requirement, "Unexpected Ceramic signing identity. Review CUTOVER.md before changing signers.")
 expected = identity(app)
+verify_speech_access(app)
 with tempfile.TemporaryDirectory() as temp:
     if not archive.exists():
         run("ditto", "-c", "-k", "--keepParent", "--norsrc", app, archive)
     run("ditto", "-xk", archive, temp)
     require(list(Path(temp).iterdir()) == [Path(temp) / app.name]
             and identity(Path(temp) / app.name) == expected, "Rebuild stale ZIP")
+    verify_speech_access(Path(temp) / app.name)
 enclose(item, archive, {})
 if prior:
     old = folder.parent / str(max(prior)) / app.name
@@ -130,6 +141,7 @@ if prior:
                 result = Path(temp) / app.name
                 run(delta, "apply", old, result, patch)
                 require(identity(result) == expected, "Invalid delta")
+                verify_speech_access(result)
             enclose(ET.SubElement(item, su + "deltas"), patch, {su + "deltaFrom": str(max(prior))})
 candidate = folder / "appcast.xml"
 ET.indent(tree)
@@ -148,7 +160,17 @@ if sp.run(view, stdout=sp.DEVNULL).returncode:
 release = json.loads(run(*view))
 require(release["isPrerelease"] == options.beta and release["body"].strip() == options.notes.read_text().strip(),
         "Check release notes and channel")
-require({a["name"]: a["digest"] for a in release["assets"]} == {a.name: sha(a) for a in assets},
+expected_assets = {a.name: sha(a) for a in assets}
+if release["isDraft"]:
+    # A failed upload may leave an empty or partial draft. Resume only missing
+    # files and never overwrite a different asset or an existing public release.
+    uploaded = {a["name"]: a["digest"] for a in release["assets"]}
+    require(uploaded.items() <= expected_assets.items(), "Check conflicting draft assets")
+    for asset in assets:
+        if asset.name not in uploaded:
+            run(*gh, "upload", *target, asset)
+    release = json.loads(run(*view))
+require({a["name"]: a["digest"] for a in release["assets"]} == expected_assets,
         "Check uploaded assets and SHA-256 digests")
 if release["isDraft"]:
     run(*gh, "edit", *target, "--draft=false", "--latest=" + ("false" if options.beta else "true"))

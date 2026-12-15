@@ -121,6 +121,7 @@ def inventory(bundle):
             digest = identities[group+"/"+name]
             expect(len(digest)==64 and (len(expected)==40 or digest==expected), "Speech digest")
             source = resources / group / name
+            expect(source.stat().st_mode & 0o777 == 0o644, "Bundled speech permissions " + name)
             with source.open("rb") as data:
                 sha = hashlib.sha256()
                 for block in iter(lambda: data.read(2**20), b""):

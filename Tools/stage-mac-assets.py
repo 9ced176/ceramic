@@ -62,6 +62,9 @@ def weights(source, destination):
     destination.parent.mkdir(parents=True, exist_ok=True)
     if subprocess.run(["/bin/cp", "-c", source, destination], stderr=subprocess.DEVNULL).returncode:
         shutil.copy2(source, destination)
+    # Private caches can be owner-only. Bundled speech must remain readable
+    # after a different account installs or updates the app in /Applications.
+    destination.chmod(0o644)
 
 
 def stage(dest):
