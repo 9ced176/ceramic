@@ -69,6 +69,7 @@ struct OrbView: View {
     @ObservedObject var model: MacModel
     var fixedTime: Double? = nil
     var onControlsChange: () -> Void = {}
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var hoveringOrb = false
     @State private var phaseStarted = Date()
 
@@ -186,6 +187,7 @@ struct OrbView: View {
             if !model.preview.isEmpty && model.capturing {
                 Text(verbatim: model.preview)
                     .font(.system(size: 13))
+                    .shadow(color: .black.opacity(0.55), radius: 1.5, y: 1)
                     .lineLimit(2)
                     .truncationMode(.head)
                     .multilineTextAlignment(.center)
@@ -263,12 +265,27 @@ struct OrbView: View {
         }.buttonStyle(.plain)
     }
 
-    private func panelSurface(_ radius: CGFloat) -> some View {
+    @ViewBuilder
+    private func panelSurface(_ radius: CGFloat, detailed: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return shape.fill(.ultraThinMaterial)
-            .overlay(shape.fill(Color(white: 0.035).opacity(0.82)))
-            .overlay(shape.strokeBorder(.white.opacity(0.18), lineWidth: 0.7))
-            .shadow(color: .black.opacity(0.25), radius: 9, y: 5)
+        Group {
+            if reduceTransparency {
+                shape.fill(Color(nsColor: .windowBackgroundColor))
+            } else if #available(macOS 26.0, *) {
+                // Let the desktop show through captions. Longer replies need more diffusion.
+                if detailed {
+                    Color.clear.glassEffect(.regular, in: shape)
+                } else {
+                    shape.fill(.black.opacity(0.26))
+                        .glassEffect(.clear, in: shape)
+                }
+            } else {
+                shape.fill(.ultraThinMaterial)
+                    .overlay(shape.strokeBorder(.white.opacity(0.3), lineWidth: 0.7))
+            }
+        }
+        .shadow(color: .black.opacity(0.14), radius: 6, y: 3)
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder
@@ -336,7 +353,7 @@ struct OrbView: View {
         .frame(width: hasDetail || question ? cardWidth : nil, alignment: .leading)
         .frame(maxWidth: hasDetail || question ? cardWidth : 360)
         .padding(.horizontal, hasDetail ? 17 : 13).padding(.vertical, hasDetail ? 15 : 10)
-        .background(panelSurface(hasDetail ? 21 : 17))
+        .background(panelSurface(hasDetail ? 21 : 17, detailed: hasDetail || question))
         .accessibilityElement(children: .contain)
     }
 }
