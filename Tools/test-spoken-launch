@@ -1,0 +1,14 @@
+#!/bin/bash
+# Exercise local speech and mock app routing without activating any app.
+set -eu
+cd "$(dirname "$0")/.."
+fixtures=$(mktemp -d)
+trap 'rm -f "$fixtures"/*.aiff; rmdir "$fixtures"' EXIT
+for speaker in Samantha Daniel Karen; do
+    line=0
+    for text in "Open Dia." "Open Dee Ah." "Open the Dia browser." "Can you open Dia on my computer?" "Switch to Dia." "Open D I A."; do
+        line=$((line + 1))
+        /usr/bin/say -o "$fixtures/$speaker-$line.aiff" -v "$speaker" "$text"
+    done
+done
+VOICE_TEST_DIA="$fixtures" VOICE_TEST_ACTIVATE_DIA=0 Tools/test --filter AppLaunchTests

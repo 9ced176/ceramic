@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+dev="$(xcode-select -p)"
+flags=()
+if [[ "$dev" == *CommandLineTools ]]; then
+  base="$dev/Library/Developer"
+  flags=(-Xswiftc -F -Xswiftc "$base/Frameworks" -Xlinker -rpath -Xlinker "$base/Frameworks" -Xlinker -rpath -Xlinker "$base/usr/lib")
+fi
+exec swift test -j 4 --no-parallel "${flags[@]}" "$@"

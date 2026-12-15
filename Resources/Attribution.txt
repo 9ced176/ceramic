@@ -1,0 +1,19 @@
+FluidAudio and the Dexter runtime are distributed under Apache 2.0.
+The packaged Dexter-1 0.8B checkpoint from Steelman Labs includes the
+model card and license in Dexter/weights.
+https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/tree/145b45ae6225c1623f0da38c93705b7cb0a6a4c6
+
+Parakeet Ultra Core ML by Fluid Inference, based on NVIDIA Parakeet,
+is distributed under Creative Commons Attribution 4.0 International.
+The model files are included unmodified.
+https://huggingface.co/FluidInference/parakeet-ultra-coreml
+https://creativecommons.org/licenses/by/4.0/
+
+Silero VAD by the Silero Team, converted for Core ML by Fluid Inference,
+is distributed under the MIT license. See Silero-VAD.txt.
+https://huggingface.co/FluidInference/silero-vad-coreml
+
+The speech-assets.json manifest records the exact speech model versions
+and file digests. Python includes its license at lib/python3.13/LICENSE.txt.
+Private runtime dependencies include their distribution metadata and
+license notices under lib/python3.13/site-packages.
