@@ -1,6 +1,8 @@
 # Ceramic source and binary inventory
 
-This directory starts a separate Mac-only package without repository history. Its scope is the local voice product. It excludes the former general-purpose network server, cross-platform clients, updater, marketing site, inherited tests and application control libraries.
+Ceramic is a standalone macOS application. Early Mac development took place in a workspace based on [Freefall](https://github.com/walidboulanouar/freefall/tree/2f7aa07bdc65e59bf2c5cd8bcf36132e975fa900). The [MIT license](LICENSE) preserves the Freefall contributors’ notice. The network server, cross-platform clients, original updater, website and shared application control libraries are outside this package.
+
+The MIT license applies to Ceramic’s own code. External software and model weights keep their own licenses. See [model credits](Resources/Attribution.txt), [runtime packages](Dependencies.tsv) and [supplemental notices](Resources/Notices). Sparkle 2.11.0 supplies the updater framework. [The packaging script](Tools/sparkle.sh) pins the archive by SHA-256, and the app includes its license in `Contents/Resources/Assets/Licenses/Sparkle.txt`.
 
 ## Origin of implementation
 

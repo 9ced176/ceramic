@@ -33,7 +33,7 @@ See [the build 108 trial plan](CUTOVER.md) for behavior changes, verification li
 
 ## Publish a release
 
-Keep application code in the private repository. Only the ZIP, optional delta, public notes and signed XML go to [Ceramic Releases](https://github.com/jdavies69/ceramic-releases). Keep the Sparkle private key in the local.desktop.voice Keychain account and maintain an encrypted offline backup. Never commit it or upload it to GitHub.
+Publish app source here under the [MIT license](LICENSE). The ZIP, optional delta, release notes and signed XML go to [Ceramic Releases](https://github.com/jdavies69/ceramic-releases). Keep the Sparkle private key in the local.desktop.voice Keychain account and maintain an encrypted offline backup. Never commit it or upload it to GitHub.
 
 1. Increment CFBundleVersion across both channels and choose a new three-part short version in Resources/Info.plist. Build with the existing signing identity and main keychain as in CUTOVER.md. Put Ceramic.app under Builds.noindex/<build>/. Tools/sparkle.sh checks the pinned Sparkle download during packaging.
 2. Run Tools/test and both package probes above, using an external copy of this exact app for isolation. Save successful outputs as tests.log, launch.log and models.log under that build’s Verification directory.
