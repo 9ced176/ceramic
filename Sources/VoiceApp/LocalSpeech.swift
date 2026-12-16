@@ -230,6 +230,7 @@ final class CaptureHealth: @unchecked Sendable {
 
 final class MicInput {
     enum Packet { case samples([Float], endingAt: Double = Timebase.now, health: CaptureHealth? = nil), unavailable }
+    private var headset: BluetoothInput?
     private var engine: AVAudioEngine?
     private var continuation: AsyncStream<Packet>.Continuation?
     private var changed: NSObjectProtocol?
@@ -239,6 +240,12 @@ final class MicInput {
             throw MacIssue("Allow Microphone in Settings first.")
         }
         stop()
+        if let (device, uid) = try MicrophoneDevice.selectedHeadset() {
+            let input = BluetoothInput(device: device)
+            let stream = try input.start(uid: uid)
+            headset = input
+            return stream
+        }
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
@@ -263,6 +270,8 @@ final class MicInput {
         return stream
     }
     func stop() {
+        headset?.stop()
+        headset = nil
         if let changed { NotificationCenter.default.removeObserver(changed) }
         changed = nil
         engine?.inputNode.removeTap(onBus: 0)

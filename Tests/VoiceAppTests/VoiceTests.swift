@@ -270,7 +270,7 @@ import Testing
         #expect((18000...22000).contains(split))
     }
     @Test func convertsContinuousStereoAndMonoWithoutMicAccess() throws {
-        for (rate, channels) in [(48000, 2), (44100, 2), (48000, 1), (16000, 1)] {
+        for (rate, channels) in [(48000, 2), (44100, 2), (48000, 1), (24000, 1), (16000, 1), (8000, 1)] {
             let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: AVAudioChannelCount(channels)))
             let converter = try MicResampler(format)
             var samples: [Float] = []
