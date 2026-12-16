@@ -46,6 +46,8 @@ import Testing
         let window = CGRect(x: -900, y: 50, width: 900, height: 900)
         #expect(TargetChoice.center(TargetChoice("grid five nine").grid ?? [], in: window) == CGPoint(x: -350, y: 600))
         #expect(TargetChoice.center([0], in: window) == nil)
+        #expect(TargetChoice("Grid View").grid == nil && TargetChoice("Grid Layout").grid == nil)
+        #expect(TargetChoice("grid 0").grid == [] && TargetChoice("grid 10").grid == [])
         #expect(TargetChoice("that").pointer)
         #expect(RemoteKeys.sequence("Test 42")?.count == 7)
         #expect(RemoteKeys.sequence("test\n") == nil && RemoteKeys.sequence("a\t") == nil)

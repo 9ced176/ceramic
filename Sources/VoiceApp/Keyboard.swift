@@ -41,6 +41,7 @@ struct Shortcut: Codable, Hashable {
 enum ShortcutRules {
     struct Issue { let message: String; let blocking = true }
     static func allowed(_ key: Shortcut) -> Bool {
+        (0...127).contains(key.keyCode) &&
         !key.modifiers.isDisjoint(with: [.command,.option,.control]) &&
         ![53,54,55,56,57,58,59,60,61,62,63].contains(key.keyCode) &&
         !["⌘Q","⌘W","⌘C","⌘V","⌘X","⌘Tab","⌘Space","⌃⌘Q"].contains(key.display)

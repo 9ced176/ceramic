@@ -56,6 +56,7 @@ import Testing
         #expect(!keys.valid)
         keys.primary = Shortcut(keyCode: 53, modifiers: [.option])
         #expect(!keys.valid)
+        #expect(!ShortcutRules.allowed(Shortcut(keyCode: 200, modifiers: [.command])))
     }
 
     @Test func keepLiteralCommandsAndNegation() {
@@ -65,7 +66,8 @@ import Testing
                        "I paid $104.09, not $140.09.", "I will not approve the transfer.",
                        "New York, New York.", "Very very important.", "I'll explain what I mean later.",
                        "Please do not, I mean never, send that.", "Don't, I mean don't, do that.",
-                       "The cost was $3.30 this morning.", "I need to make that decision."] {
+                       "The cost was $3.30 this morning.", "I need to make that decision.",
+                       "Add this to to-do list.", "I can, can't I?", "Wait... what?", "Hmm..."] {
             #expect(format.format(phrase) == phrase)
         }
     }
@@ -84,6 +86,8 @@ import Testing
         #expect(f.format("Um, iPhone and, uh, Mac.") == "iPhone and Mac.")
         #expect(f.format("Meet Thursday at 3.30 in the afternoon.") == "Meet Thursday at 3:30 in the afternoon.")
         #expect(f.format("We can meet Tuesday, make that Wednesday.") == "We can meet Wednesday.")
+        #expect(f.format("Hello?.") == "Hello?")
+        #expect(f.format("Hello..") == "Hello.")
         let verbatim = DictationFormat(vocabulary: Vocabulary(""), polish: false, spokenPunctuation: false)
         #expect(verbatim.format("Um, yes comma stop.") == "Um, yes comma stop.")
     }
@@ -175,6 +179,32 @@ import Testing
         #expect(model.prepareForSettings())
         #expect(model.recovery == "Preserve this text")
         #expect(model.feedback?.title == "Focus changed.")
+    }
+
+    @MainActor @Test func doubleTapInsertionProtectsSettings() async throws {
+        var resumeInsert: CheckedContinuation<FocusSnapshot.Result, Error>?
+        var inserted = [String]()
+        let io = VoiceIO(focus: { FocusSnapshot(kind: .text, appID: "fixture.example") }, protected: { false },
+                         start: { AsyncStream { _ in } }, stop: {}, insert: { _, text in
+            inserted.append(text)
+            return try await withCheckedThrowingContinuation { resumeInsert = $0 }
+        }, copyLocally: { _ in false })
+        let model = MacModel(assets: Assets(root: URL(fileURLWithPath: "/unavailable")), isolated: true, io: io)
+        defer { model.shutdown() }
+        model.mode = .assistant
+        model.capturing = true
+        try await model.routeDoubleTap(.init(text: "Start dictation", confidence: 1), began: Timebase.now, id: model.streamVersion, split: false)
+        try await model.routeDoubleTap(.init(text: "Hello world.", confidence: 1), began: Timebase.now, id: model.streamVersion, split: false)
+        try #require(model.doubleTap.writing)
+        let task = Task {
+            try await model.routeDoubleTap(.init(text: "Finish dictation", confidence: 1), began: Timebase.now, id: model.streamVersion, split: false)
+        }
+        for _ in 0..<100 where resumeInsert == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let cont = try #require(resumeInsert)
+        #expect(!model.canOpenSettings && !model.prepareForSettings())
+        cont.resume(returning: .verified)
+        try await task.value
+        #expect(inserted == ["Hello world."] && !model.doubleTap.writing && model.canOpenSettings)
     }
 
     @MainActor @Test func settingsWindowKeepsItsSizeAcrossPanes() async throws {

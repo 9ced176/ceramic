@@ -219,8 +219,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             add(app.name, to: scope, picked: policy.scope == app.scope) { model.settings.policy.scope = app.scope }
         }
         let dexter = group("Dexter · " + model.dexterLabel)
-        add("Use Dexter", to: dexter, picked: policy.dexter) { model.settings.policy.dexter.toggle() }
-        add("Test on a Sample…", to: dexter, enabled: policy.dexter && !model.testingDexter && model.mode == nil) { [weak self] in
+        add("Use Dexter", to: dexter, enabled: Assets.supportsDexter, picked: policy.dexter) { model.settings.policy.dexter.toggle() }
+        add("Test on a Sample…", to: dexter, enabled: model.assets.hasDexter && policy.dexter && !model.testingDexter && model.mode == nil) { [weak self] in
             self?.showSettings(.control)
             model.checkDexter()
         }

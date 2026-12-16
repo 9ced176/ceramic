@@ -98,14 +98,14 @@ struct DictationFormat: Sendable {
                     index == 0 ? line : capitalizedStart(line)
                 }.joined(separator: "\n\n")
             }
-            s = s.replacing(#"\b(I|we|the|to|a|it|can|could|would|please|and)(?:,?[ \t]+\1)+\b"#, with: "$1")
+            s = s.replacing(#"\b(I|we|the|to|a|it|can|could|would|please|and)(?:,?[ \t]+\1)+(?![\p{L}\p{N}'’\-])"#, with: "$1")
             // Require a delimited, explicit repair. In particular, ordinary
             // phrases such as “what I mean” can never eat their previous word.
             s = s.replacing(#"(?<![\p{L}\p{N}'’\-])(?!actually\b|no\b|not\b|never\b|without\b|don\b|can\b|won\b|cannot\b|nothing\b|none\b)([\p{L}]+),[ \t]+(?:(?:sorry,?[ \t]+)?(?:I mean|make that|correction)|actually,?[ \t]+make that)[,:]?[ \t]+([\p{L}]+)\b"#,
                             with: "$2")
             s = s.replacing(#"(?<![\p{N}.$€£])\b(0?[1-9]|1[0-2])\.([0-5]\d)(?=[ \t]+(?:[ap]\.?m\.?\b|(?:in the|this) (?:morning|afternoon|evening)|tonight)\b)"#, with: "$1:$2")
             s = s.replacing(#"[ \t]+([,.;:!?])"#, with: "$1").replacing(#"[ \t]{2,}"#, with: " ")
-            s = s.replacing(#"([.?!])\.(?=\s|$)"#, with: "$1")
+            s = s.replacing(#"(?<!\.)([.?!])\.(?=\s|$)"#, with: "$1")
         }
         s = vocabulary.apply(s.trimmingCharacters(in: .whitespaces))
         return s

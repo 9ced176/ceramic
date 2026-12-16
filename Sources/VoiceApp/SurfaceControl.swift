@@ -8,6 +8,7 @@ struct TargetChoice {
         guard label.folded.hasPrefix("grid ") else { return nil }
         let parts = label.folded.dropFirst(5).split(separator: " ")
         let numbers = parts.compactMap { Language.number(String($0)) }
+        guard !numbers.isEmpty else { return nil }
         guard numbers.count == parts.count, (1...4).contains(numbers.count),
               numbers.allSatisfy({ (1...9).contains($0) }) else { return [] }
         return numbers

@@ -300,7 +300,7 @@ final class MacModel: ObservableObject {
         }
     }
     func checkDexter() {
-        guard !isolated, mode == nil, !testingDexter, settings.policy.dexter else { return }
+        guard !isolated, mode == nil, !testingDexter, settings.policy.dexter, assets.hasDexter else { return }
         testingDexter = true
         dexterCheck = ""
         Task {
@@ -515,7 +515,7 @@ final class MacModel: ObservableObject {
             }
         case .takeover:
             clearClips()
-            if busy && mode?.isWriting != true {
+            if busy && mode?.isWriting != true && !doubleTap.writing {
                 if mode == .command { stop() }
                 else {
                     let possible = conversation.possibleEffect
@@ -1131,10 +1131,10 @@ final class MacModel: ObservableObject {
     private func finishDoubleTap(end: Bool, id: Int) async throws {
         guard let focus = doubleTap.focus, doubleTap.writing else { return }
         let text = settings.dictation(using: applications).format(doubleTap.draft)
-        doubleTap = DoubleTapSession()
         preview = ""
         guard !io.protected() else { stop(clear: true); return }
         if text.isEmpty {
+            doubleTap = DoubleTapSession()
             if end { stop(clear: true) }
             show(.message("No text to insert."))
             return
@@ -1145,6 +1145,7 @@ final class MacModel: ObservableObject {
         catch {
             guard streamVersion == id, !Task.isCancelled else { return }
             guard !io.protected() else { stop(clear: true); return }
+            doubleTap = DoubleTapSession()
             working = nil
             if end { stop(clear: true) }
             holdText(text, reason: "I couldn’t verify the edit. Check the field before pasting.")
@@ -1152,6 +1153,7 @@ final class MacModel: ObservableObject {
         }
         guard streamVersion == id, !Task.isCancelled else { return }
         guard !io.protected() else { stop(clear: true); return }
+        doubleTap = DoubleTapSession()
         working = nil
         if end { stop(clear: true) }
         switch result {

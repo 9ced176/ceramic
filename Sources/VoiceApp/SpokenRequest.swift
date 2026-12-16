@@ -14,7 +14,10 @@ struct SpokenRequest {
             .replacing(#"^(?:(?:can|could|would) we |i (?:want|need) you to |i(?:'d|’d| would) like you to )"#, with: "")
             .replacing(#"^(?:please |just |go ahead and ){1,3}"#, with: "")
             .replacing(#",? for me$"#, with: "")
-        if words.utterance.matches(#"^(?:would|do) you mind "#) != nil,
+        let cleaned = words.utterance
+            .replacing(#"^(?:(?:okay|ok|hey ceramic|yeah,? that['’]s the one|um|uh)[,.! ]+)+"#, with: "")
+            .replacing(#"^((?:can|could|would) you )(?:(?:uh|um)[, ]+)+"#, with: "$1")
+        if cleaned.matches(#"^(?:would|do) you mind "#) != nil,
            let match = request.matches(#"^(?:do you )?mind (\w+) (.+)$"#),
            let verb = ["opening":"open", "launching":"launch", "quitting":"quit",
                        "playing":"play", "pausing":"pause", "scrolling":"scroll",
