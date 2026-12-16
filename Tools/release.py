@@ -56,6 +56,24 @@ def sha(path):
     return "sha256:" + digest.hexdigest()
 
 
+def delta_bases(items, beta):
+    prior = [int(node.findtext(su + "version")) for node in items]
+    stable = [int(node.findtext(su + "version")) for node in items if node.find(su + "channel") is None]
+    beta_builds = [int(node.findtext(su + "version")) for node in items if node.findtext(su + "channel") == "beta"]
+    bases = []
+    if beta:
+        if prior:
+            bases.append(max(prior))
+        if stable and max(stable) not in bases:
+            bases.append(max(stable))
+    else:
+        if stable:
+            bases.append(max(stable))
+        if beta_builds and max(beta_builds) > max(stable, default=0):
+            bases.append(max(beta_builds))
+    return sorted(set(bases), reverse=True)
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--notes", type=Path, required=True)
 parser.add_argument("--beta", action="store_true")
@@ -89,7 +107,8 @@ feed = public / "appcast.xml"
 run(*sign, "--verify", feed)
 tree = ET.parse(feed)
 channel = tree.find("channel")
-prior = [int(node.text) for node in channel.findall("item/" + su + "version")]
+prior_items = channel.findall("item")
+prior = [int(node.findtext(su + "version")) for node in prior_items]
 require(int(build) > max(prior, default=0), "Increase CFBundleVersion")
 item = ET.Element("item")
 channel.insert(len(channel) - len(prior), item)
@@ -128,11 +147,12 @@ with tempfile.TemporaryDirectory() as temp:
             and identity(Path(temp) / app.name) == expected, "Rebuild stale ZIP")
     verify_speech_access(Path(temp) / app.name)
 enclose(item, archive, {})
-if prior:
-    old = folder.parent / str(max(prior)) / app.name
+deltas = None
+for base in delta_bases(prior_items, options.beta):
+    old = folder.parent / str(base) / app.name
     if old.exists():
         identity(old)
-        patch = folder / f"Ceramic-{max(prior)}-{build}.delta"
+        patch = folder / f"Ceramic-{base}-{build}.delta"
         delta = tools / "BinaryDelta"
         patch.unlink(missing_ok=True)
         run(delta, "create", "--compression", "lzfse", old, app, patch)
@@ -142,7 +162,9 @@ if prior:
                 run(delta, "apply", old, result, patch)
                 require(identity(result) == expected, "Invalid delta")
                 verify_speech_access(result)
-            enclose(ET.SubElement(item, su + "deltas"), patch, {su + "deltaFrom": str(max(prior))})
+            if deltas is None:
+                deltas = ET.SubElement(item, su + "deltas")
+            enclose(deltas, patch, {su + "deltaFrom": str(base)})
 candidate = folder / "appcast.xml"
 ET.indent(tree)
 tree.write(candidate, encoding="utf-8", xml_declaration=True)

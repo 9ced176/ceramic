@@ -2,9 +2,18 @@
 import PackageDescription
 import Foundation
 
-let sdk = "/Library/Developer/CommandLineTools/Library/Developer"
+let fm = FileManager.default
+let activeDev: String = {
+    let raw: String
+    if let env = ProcessInfo.processInfo.environment["DEVELOPER_DIR"], !env.isEmpty { raw = env }
+    else if let link = try? fm.destinationOfSymbolicLink(atPath: "/var/db/xcode_select_link") { raw = link }
+    else if fm.fileExists(atPath: "/Applications/Xcode.app/Contents/Developer") { raw = "/Applications/Xcode.app/Contents/Developer" }
+    else { raw = "/Library/Developer/CommandLineTools" }
+    return URL(fileURLWithPath: raw).standardizedFileURL.path
+}()
+let sdk = activeDev + "/Library/Developer"
 let fw = sdk + "/Frameworks"
-let clt = FileManager.default.fileExists(atPath: fw + "/Testing.framework")
+let clt = activeDev.hasSuffix("CommandLineTools") && fm.fileExists(atPath: fw + "/Testing.framework")
 let testFlags = clt ? ["-F", fw, "-Xfrontend", "-disable-cross-import-overlays"] : []
 let linker = clt ? ["-F", fw, "-Xlinker", "-rpath", "-Xlinker", fw, "-Xlinker", "-rpath", "-Xlinker", sdk + "/usr/lib"] : []
 let package = Package(

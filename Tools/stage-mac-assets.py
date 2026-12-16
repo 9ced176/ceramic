@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 root = Path(__file__).resolve().parents[1]
 import os
@@ -70,7 +71,7 @@ def weights(source, destination):
 def stage(dest):
     if dest.exists():
         raise SystemExit(f"Choose a fresh asset directory. {dest} already exists.")
-    subprocess.run(["python3", root / "Tools/prepare-assets.py"], check=True)
+    subprocess.run([sys.executable, root / "Tools/prepare-assets.py"], check=True)
     model = tools / "dexter-model"
     pointer = dest / "Dexter"
     # Every new installation can listen offline. The much larger optional

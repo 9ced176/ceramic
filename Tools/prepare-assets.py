@@ -33,25 +33,29 @@ def prepare(cache, fetch):
         cache.mkdir(parents=True, exist_ok=True)
         run("git", "clone", "--no-checkout", "https://github.com/Steelman-Labs/dexter.git", checkout)
         run("git", "checkout", "--detach", revision, cwd=checkout)
+    if not checkout.exists():
+        raise SystemExit("Missing Dexter checkout. Run with --fetch.")
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip()
     if head != revision or subprocess.check_output(["git", "status", "--porcelain"], cwd=checkout):
         raise SystemExit("Use a clean Dexter checkout at " + revision)
     server = checkout / "server"
     interpreter = server / ".venv/bin/python"
-    if fetch and not (server / ".venv").exists():
+    managed_python = cache / "python/cpython-3.13.18-macos-aarch64-none/bin/python3.13"
+    if fetch and (not interpreter.is_file() or not managed_python.is_file()):
         os.environ["UV_PYTHON_INSTALL_DIR"] = str(cache / "python")
         run("uv", "python", "install", "3.13.18", cwd=server)
-        run("uv", "sync", "--frozen", "--no-dev", "--python", "3.13.18", cwd=server)
-    if not interpreter.is_file() or not (cache / "python/cpython-3.13.18-macos-aarch64-none/bin/python3.13").is_file():
+        run("uv", "sync", "--frozen", "--no-dev", "--python-preference", "only-managed", "--python", "3.13.18", cwd=server)
+    if not interpreter.is_file() or not managed_python.is_file():
         raise SystemExit("Missing private CPython 3.13.18 environment")
     model = cache / "dexter-model"
     inventory = json.loads((here / "visual-assets.json").read_text())
     for name, digest in inventory.items():
         path = model / name
-        if fetch and not path.exists():
+        if fetch and not matches(path, digest):
+            path.unlink(missing_ok=True)
             run(interpreter, "-B", "-I", "-c",
                 "from huggingface_hub import hf_hub_download; import sys; "
-                "hf_hub_download('SteelmanLabs/Dexter-1-0.8B',sys.argv[1],revision=sys.argv[2],local_dir=sys.argv[3])",
+                "hf_hub_download('SteelmanLabs/Dexter-1-0.8B',sys.argv[1],revision=sys.argv[2],local_dir=sys.argv[3],force_download=True)",
                 name, model_revision, model)
         if not matches(path, digest):
             raise SystemExit("Missing or damaged model input " + name)
