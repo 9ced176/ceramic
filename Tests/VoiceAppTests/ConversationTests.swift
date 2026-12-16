@@ -488,4 +488,33 @@ extension ConversationTests {
         _ = await h.hear("Connect to Tail remote")
         #expect(h.planner.requests.count == 2 && h.screen.prepared.isEmpty)
     }
+
+    @Test func launchRevisionPreservesProjectAndSupportsLast() async throws {
+        let h = Harness()
+        h.t3.catalog = [.init(id: "one", title: "Studio", workspace: "/tmp/alpha/studio"),
+                        .init(id: "two", title: "Studio", workspace: "/tmp/beta/studio")]
+        _ = await h.hear("Start 2 threads in Studio: first review the layout, second inspect shortcuts.")
+        let review = await h.hear("The last one.")
+        #expect(review.approval != nil && review.detail.contains("/tmp/beta/studio"))
+        let revisedFirst = await h.hear("Change the first instruction to check buttons.")
+        #expect(revisedFirst.approval != nil && revisedFirst.detail.contains("/tmp/beta/studio") && revisedFirst.detail.contains("check buttons"))
+        let revisedLast = await h.hear("Change the last instruction to check menus.")
+        #expect(revisedLast.approval != nil && revisedLast.detail.contains("/tmp/beta/studio") && revisedLast.detail.contains("check menus"))
+        _ = try await h.confirm()
+        #expect(h.t3.started.map(\.project.id) == ["two", "two"])
+        #expect(h.t3.started.map(\.instruction) == ["check buttons", "check menus"])
+    }
+
+    @Test func unverifiedCloudLocateStopsRemainingSteps() async throws {
+        let h = Harness()
+        h.policy.cloudVision = true
+        h.screen.needsImage = true
+        h.screen.verified = false
+        h.planner.steps = [.desktop(.target("Export", pointOnly: true)), .desktop(.scroll(down: true))]
+        let ask = await h.hear("Find Export and scroll down")
+        #expect(ask.kind == .question)
+        let after = await h.hear("Share screenshot")
+        #expect(after.kind == .unverified)
+        #expect(h.screen.ran == [.target("Export", pointOnly: true)])
+    }
 }

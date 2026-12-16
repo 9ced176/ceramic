@@ -28,8 +28,14 @@ enum DoubleTapIntent: String {
         let direct = Desktop.directSteps(text, spoken: true)
         // “Open enrollment” and “open the package” are not evidence that
         // the speaker wants the Mac to do something. Check only local targets.
-        if let first = direct?.first, case .desktop(.open(let name)) = first {
-            return (try? Desktop.target(name)) == nil ? .ambiguous : .command
+        if let first = direct?.first {
+            switch first {
+            case .desktop(.open(let name)), .desktop(.quit(let name)):
+                return (try? Desktop.target(name)) == nil ? .ambiguous : .command
+            case .clarify:
+                return .ambiguous
+            default: break
+            }
         }
         if direct == nil, let m = words.matches(#"^(?:open(?: up)?|launch|switch to|activate|bring up|go to) (.+?)(?:,? and |,? then |$)"#) {
             guard !Language.negative(text), (try? Desktop.target(m[1])) != nil else { return .ambiguous }

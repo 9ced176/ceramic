@@ -529,13 +529,17 @@ private struct KeyRow: View {
             if e.type == .flagsChanged {
                 guard choice == .talk else { return e }
                 if set.count > modifiers.count { modifiers = set }
-                if set.isEmpty, modifiers.count == 2 {
-                    var newKeys = model.settings.keys
-                    newKeys.primary = nil
-                    newKeys.modifiers = modifiers
-                    model.settings.keys = newKeys
-                    issue = nil
-                    stop()
+                if set.isEmpty {
+                    let captured = modifiers
+                    modifiers = []
+                    if captured.count == 2 {
+                        var newKeys = model.settings.keys
+                        newKeys.primary = nil
+                        newKeys.modifiers = captured
+                        model.settings.keys = newKeys
+                        issue = nil
+                        stop()
+                    }
                 }
                 return e
             }

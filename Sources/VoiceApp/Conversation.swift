@@ -88,7 +88,7 @@ final class Conversation {
         case guidance(Guidance)
         case launchRetry(issued: Double, valid: @MainActor () -> Bool)
         case screen(ScreenContext, Double)
-        case locate(DesktopProposal, Double)
+        case locate(DesktopProposal, String?, Double)
         case siteConsent(Advice)
         case siteDetail(Advice)
         case assignments(String, Int, [String])
@@ -131,7 +131,7 @@ final class Conversation {
     var responseDeadline: Double? {
         if let approval { return approval.deadline }
         switch question {
-        case .screen(_, let deadline), .locate(_, let deadline): return deadline
+        case .screen(_, let deadline), .locate(_, _, let deadline): return deadline
         case .guidance(let help): return help.deadline
         case .launchRetry(let issued, _): return issued + 45
         case .siteConsent(let advice), .siteDetail(let advice): return advice.deadline
@@ -271,14 +271,22 @@ final class Conversation {
             }
             // A replacement is never an approval. Drop the original capability
             // before allowing an edit and require a new review afterwards.
-            if confidence >= 0.6, raw == raw.displaySafe, raw.count <= 6000,
-               let action = pending, let corrected = revision(action, words: raw) {
-                interrupt()
-                request = raw
-                todo = [corrected]
-                let token = version
-                do { return try await advance(token) }
-                catch { return fail(error, version: token) }
+            if confidence >= 0.6, raw == raw.displaySafe, raw.count <= 6000, let action = pending {
+                if case let .launch(project, tasks) = action, let updated = revisedTasks(tasks, words: raw) {
+                    interrupt()
+                    request = raw
+                    let token = version
+                    do { return try await launchReview(project, tasks: updated, token: token) }
+                    catch { return fail(error, version: token) }
+                }
+                if let corrected = revision(action, words: raw) {
+                    interrupt()
+                    request = raw
+                    todo = [corrected]
+                    let token = version
+                    do { return try await advance(token) }
+                    catch { return fail(error, version: token) }
+                }
             }
             if Language.negative(raw) || Language.declinesReview(raw) || raw.utterance.folded.hasPrefix("no ") {
                 interrupt()
@@ -333,7 +341,7 @@ final class Conversation {
                 if case .siteConsent(let advice) = question, confidence < 0.6 || (voiceBegan ?? timestamp) < advice.deadline - 90 {
                     return .ask("Share \(advice.site.host) with ChatGPT? Say “share domain” or “cancel”.")
                 }
-                if case .locate(_, let deadline) = question, confidence < 0.6 || (voiceBegan ?? timestamp) < deadline - 45 {
+                if case .locate(_, _, let deadline) = question, confidence < 0.6 || (voiceBegan ?? timestamp) < deadline - 45 {
                     interrupt()
                     return .message("No image shared.")
                 }
@@ -592,15 +600,21 @@ final class Conversation {
         return .reply(body.replacingCharacters(in: range, with: m[2]), compose: false)
     }
 
+    private func revisedTasks(_ tasks: [String], words: String) -> [String]? {
+        let text = Language.short(words)
+        guard let change = text.matches(#"^(?:change|replace|update) (?:the )?(?:(\S+) (?:task|instruction|thread)|(?:task|instruction|thread) (?:number )?(\S+)) (?:to|with) (.+)$"#),
+              let raw = Language.number(change[1] + change[2]) else { return nil }
+        let n = raw == -1 ? tasks.count : raw
+        guard (1...tasks.count).contains(n) else { return nil }
+        var updated = tasks
+        updated[n - 1] = change[3]
+        return updated
+    }
+
     private func revision(_ action: Pending, words: String) -> Step? {
         let text = Language.short(words)
         switch action {
-        case let .launch(project, tasks):
-            guard let change = text.matches(#"^(?:change|replace|update) (?:the )?(?:(\S+) (?:task|instruction|thread)|(?:task|instruction|thread) (?:number )?(\S+)) (?:to|with) (.+)$"#),
-                  let n = Language.number(change[1] + change[2]), (1...tasks.count).contains(n) else { return nil }
-            var updated = tasks
-            updated[n - 1] = change[3]
-            return .launch(project: project.title, tasks: updated)
+        case .launch: return nil
         case .send:
             guard text.matches(#"^(?:change|update) (?:the draft|it) (?:to say|saying|with) "#) != nil,
                   let step = Language.direct(words)?.first, case .reply(_, false) = step else { return nil }
@@ -686,7 +700,7 @@ final class Conversation {
         switch question {
         case .launchRetry: return .message("Nothing opened.")
         case .guidance: return .message("Nothing shared.")
-        case .locate(let proposal, let deadline):
+        case .locate(let proposal, let shownLabel, let deadline):
             guard words.utterance.folded == "share screenshot", policy.planner, policy.cloudVision,
                   now() < deadline, let locate = proposal.locateAfterConsent else {
                 interrupt()
@@ -694,10 +708,15 @@ final class Conversation {
             }
             let target = try await locate()
             try check(token)
+            if let shownLabel, let point = target.point, todo.isEmpty {
+                shown = (shownLabel, point, now() + 20)
+            }
             desktop.highlight(target.point)
             if let review = target.review { return propose(review, .desktop(target)) }
             let result = try await target.perform()
             try check(token)
+            if let name = target.app { memory.visited(name) }
+            guard result.verified else { todo = []; return .unverified(result.text) }
             return try await advance(token, last: .message(result.text))
         case .screen(let view, let deadline):
             guard words.utterance.folded == "share screenshot", policy.planner, policy.cloudVision,
@@ -727,9 +746,11 @@ final class Conversation {
             if all.count < count { return gather(project, count: count, tasks: all) }
             return try await chooseProject(project, tasks: all, token: token)
         case let .project(tasks, offered):
-            if let n = number, offered.indices.contains(n - 1) {
-                return try await launchReview(offered[n - 1], tasks: tasks, token: token)
+            let chosen = number.flatMap { n -> Project? in
+                if n == -1 { return offered.last }
+                return offered.indices.contains(n - 1) ? offered[n - 1] : nil
             }
+            if let chosen { return try await launchReview(chosen, tasks: tasks, token: token) }
             let name = Language.short(words).replacing(#"^(?:use |in |under )?(?:the )?"#, with: "")
                 .replacing(#" project$"#, with: "")
             return try await chooseProject(name, tasks: tasks, token: token)
@@ -752,8 +773,12 @@ final class Conversation {
             }
         case let .paragraph(thread, options):
             guard let selected = memory.selected else { throw MacIssue("Choose an email first.") }
+            let picked = number.flatMap { n -> Int? in
+                if n == -1 { return options.last }
+                return options.indices.contains(n - 1) ? options[n - 1] : nil
+            }
             let choice: MailExcerpt
-            if let number, options.indices.contains(number - 1) { choice = .paragraph(options[number - 1] + 1) }
+            if let picked { choice = .paragraph(picked + 1) }
             else if let filter = MailExcerpt.parse(words) { choice = filter }
             else { return askParagraph(thread, options: options, paragraphs: selected.paragraphs) }
             todo.insert(.handoff(thread, choice), at: 0)
@@ -911,7 +936,8 @@ final class Conversation {
                     guard expectedPoint == nil, policy.cloudVision, policy.planner else { throw MacIssue("Name the control again.") }
                     let prompt = "Share a screenshot of the \(proposal.app ?? "active") window with ChatGPT to find this control?"
                     let detail = "Includes visible private information. Say “share screenshot” or “cancel”."
-                    return ask(.locate(proposal, now() + 45), prompt, detail, voice: prompt + " " + detail)
+                    let shownLabel: String? = if case .target(let label, true) = action { label } else { nil }
+                    return ask(.locate(proposal, shownLabel, now() + 45), prompt, detail, voice: prompt + " " + detail)
                 }
                 if let expectedPoint {
                     guard proposal.point == expectedPoint else { throw MacIssue("The marked target moved. Name it again.") }
