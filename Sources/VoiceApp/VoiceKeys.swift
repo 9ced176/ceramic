@@ -97,6 +97,14 @@ final class VoiceKeys {
         source = nil
         tap = nil
     }
+    deinit {
+        holdTimer?.cancel()
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+        }
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+    }
     /// Returns shortcuts held by another application. Never steal them.
     func start(_ bindings: Bindings) -> [String] {
         stop()
