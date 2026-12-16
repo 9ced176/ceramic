@@ -32,18 +32,25 @@ package struct DeskResponse: Codable {
 
 package enum DeskError: Error { case unavailable, invalid, timeout, denied, cancelled, occupied }
 
-private enum Wire {
+package enum Wire {
     static let flags = SecCSFlags(rawValue: 0)
+    package static func ensurePrivateDirectory(_ root: URL) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        var st = stat()
+        guard lstat(root.path, &st) == 0, st.st_uid == geteuid(), st.st_mode & S_IFMT == S_IFDIR else { throw DeskError.denied }
+        if st.st_mode & 0o077 != 0 {
+            guard chmod(root.path, 0o700) == 0,
+                  lstat(root.path, &st) == 0, st.st_uid == geteuid(), st.st_mode & S_IFMT == S_IFDIR,
+                  st.st_mode & 0o077 == 0 else { throw DeskError.denied }
+        }
+    }
     static func endpoint(probe: Int32?) throws -> String {
         if let probe {
             // An isolated launch must never claim or delete the live app's endpoint.
             return FileManager.default.temporaryDirectory.appendingPathComponent("voice-check-\(probe).sock").path
         }
         let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/DesktopVoice", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        var st = stat()
-        guard lstat(root.path, &st) == 0, st.st_uid == geteuid(), st.st_mode & S_IFMT == S_IFDIR,
-              st.st_mode & 0o077 == 0 else { throw DeskError.denied }
+        try ensurePrivateDirectory(root)
         return root.appendingPathComponent("desktop.sock").path
     }
     static func address(_ path: String, _ run: (UnsafePointer<sockaddr>, socklen_t) -> Int32) throws -> Int32 {
@@ -72,13 +79,16 @@ private enum Wire {
 
     /// Match the running peer to the executable in this very bundle.
     /// Comparing the loaded code directory hash also rejects a stale build.
-    static func verify(_ fd: Int32, expected: URL) throws {
-        var uid: uid_t = 0, gid: gid_t = 0, pid: pid_t = 0
-        var n = socklen_t(MemoryLayout<pid_t>.size)
+    package static func verify(_ fd: Int32, expected: URL) throws {
+        var uid: uid_t = 0, gid: gid_t = 0
+        var token = audit_token_t()
+        var n = socklen_t(MemoryLayout<audit_token_t>.size)
         guard getpeereid(fd, &uid, &gid) == 0, uid == geteuid(),
-              getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &n) == 0, pid > 1 else { throw DeskError.denied }
+              getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &n) == 0,
+              Int(n) == MemoryLayout<audit_token_t>.size else { throw DeskError.denied }
         var guest: SecCode?, onDisk: SecStaticCode?, loaded: SecStaticCode?
-        let attr = [kSecGuestAttributePid as String: NSNumber(value: pid)] as CFDictionary
+        let tokenData = withUnsafeBytes(of: &token) { Data($0) }
+        let attr = [kSecGuestAttributeAudit as String: tokenData as CFData] as CFDictionary
         guard SecCodeCopyGuestWithAttributes(nil, attr, flags, &guest) == errSecSuccess, let guest,
               SecCodeCheckValidity(guest, flags, nil) == errSecSuccess,
               SecCodeCopyStaticCode(guest, flags, &loaded) == errSecSuccess, let loaded,
@@ -93,20 +103,28 @@ private enum Wire {
         guard let a = info(loaded), let b = info(onDisk), a.0 == expected.resolvingSymlinksInPath().path,
               a.1 == b.1 else { throw DeskError.denied }
     }
-    static func send<T: Encodable>(_ message: T, to fd: Int32) throws {
+    package static func send<T: Encodable>(_ message: T, to fd: Int32, seconds: Double = 3) throws {
         let data = try JSONEncoder().encode(message) + [10]
         guard data.count <= 32_768 else { throw DeskError.invalid }
+        let deadline = ProcessInfo.processInfo.systemUptime + seconds
         try data.withUnsafeBytes { bytes in
             var at = 0
             while at < data.count {
                 let sent = Darwin.send(fd, bytes.baseAddress!.advanced(by: at), data.count - at, MSG_DONTWAIT)
+                if sent > 0 { at += sent; continue }
                 if sent < 0 && errno == EINTR { continue }
-                guard sent > 0 else { throw DeskError.unavailable }
-                at += sent
+                if sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
+                    let remaining = deadline - ProcessInfo.processInfo.systemUptime
+                    guard remaining > 0 else { throw DeskError.timeout }
+                    var item = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                    let status = poll(&item, 1, Int32(min(remaining * 1000, 120)))
+                    if status >= 0 || errno == EINTR { continue }
+                }
+                throw DeskError.unavailable
             }
         }
     }
-    static func read<T: Decodable>(_ type: T.Type, from fd: Int32, seconds: Double, cancelled: () -> Bool = { false }) throws -> T {
+    package static func read<T: Decodable>(_ type: T.Type, from fd: Int32, seconds: Double, cancelled: () -> Bool = { false }) throws -> T {
         let deadline = ProcessInfo.processInfo.systemUptime + seconds
         var data = Data()
         var buf = [UInt8](repeating: 0, count: 4096)
@@ -117,6 +135,7 @@ private enum Wire {
             if status == 0 || status < 0 && errno == EINTR { continue }
             guard status > 0 else { throw DeskError.unavailable }
             let received = Darwin.recv(fd, &buf, buf.count, MSG_DONTWAIT)
+            if received < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) { continue }
             guard received > 0, data.count + received <= 32_768 else { throw DeskError.invalid }
             data.append(contentsOf: buf.prefix(received))
             if let i = data.firstIndex(of: 10) {

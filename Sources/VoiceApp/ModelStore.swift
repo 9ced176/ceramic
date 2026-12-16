@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import DesktopIPC
 
 struct ModelFile: Decodable, Sendable {
     let path: String
@@ -30,6 +31,9 @@ struct ModelFile: Decodable, Sendable {
               !path.split(separator: "/").contains("..") else { throw MacIssue("Invalid model location.") }
         let file = folder.appendingPathComponent(path)
         if try verify(file) { return }
+        if let root = Assets.supportRoot, folder.standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path + "/") {
+            try Wire.ensurePrivateDirectory(root)
+        }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         let (tmp, response) = try await URLSession.shared.download(from: url)
@@ -46,9 +50,10 @@ struct ModelFile: Decodable, Sendable {
 extension Assets {
     static let manifest = Bundle.main.url(forResource: "Models", withExtension: "json").flatMap { try? Data(contentsOf: $0) }
     static let files = manifest.flatMap { try? JSONDecoder().decode([ModelFile].self, from: $0) } ?? []
-    static let store = manifest.map {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("DesktopVoice/Models/" + ModelFile.digest($0).prefix(16))
+    static let supportRoot = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+        .appendingPathComponent("DesktopVoice", isDirectory: true)
+    static let store = manifest.flatMap { data in
+        supportRoot?.appendingPathComponent("Models/" + ModelFile.digest(data).prefix(16))
     }
     var modelRoot: URL { root == Assets.bundled.root ? Self.store ?? root : root }
     // Never mix two copies of a model. Fall back to the checked download

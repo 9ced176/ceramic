@@ -145,6 +145,64 @@ import Testing
         #expect(throws: MacIssue.self) { try policy.requireIntegration(for: AppNames.mail) }
         #expect(throws: MacIssue.self) { try policy.requireIntegration(for: AppNames.t3) }
     }
+
+    @Test func wireHandlesLargePayloadsAndTightensDirectoryPermissions() throws {
+        var fds: [Int32] = [-1, -1]
+        try #require(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0)
+        defer { close(fds[0]); close(fds[1]) }
+        let payload = DeskRequest(action: "insert", target: String(repeating: "👍🏽", count: 1100))
+        try #require(payload.valid)
+        let reader = DispatchGroup()
+        var received: DeskRequest?
+        reader.enter()
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(30)) {
+            received = try? Wire.read(DeskRequest.self, from: fds[1], seconds: 3)
+            reader.leave()
+        }
+        try Wire.send(payload, to: fds[0], seconds: 3)
+        try #require(reader.wait(timeout: .now() + 3) == .success)
+        #expect(received == payload)
+
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("ceramic-ipc-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = base.appendingPathComponent("DesktopVoice", isDirectory: true)
+        let leaf = root.appendingPathComponent("Models/abc/sub", isDirectory: true)
+        try FileManager.default.createDirectory(at: leaf, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path)
+        try Wire.ensurePrivateDirectory(root)
+        var st = stat()
+        try #require(lstat(root.path, &st) == 0)
+        #expect(st.st_mode & 0o077 == 0)
+
+        let link = base.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root)
+        #expect(throws: DeskError.self) { try Wire.ensurePrivateDirectory(link) }
+
+        let sock = "/tmp/ceramic-ipc-\(getpid())-\(UInt32.random(in: 0...99999)).sock"
+        _ = unlink(sock)
+        let server = Darwin.socket(AF_UNIX, SOCK_STREAM, 0), client = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+        try #require(server >= 0 && client >= 0)
+        defer { close(server); close(client); _ = unlink(sock) }
+        var addr = sockaddr_un()
+        addr.sun_family = sa_family_t(AF_UNIX)
+        addr.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
+        let bytes = sock.utf8CString
+        withUnsafeMutableBytes(of: &addr.sun_path) { dest in bytes.withUnsafeBytes { dest.copyMemory(from: $0) } }
+        let bound = withUnsafePointer(to: &addr) { p in
+            p.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(server, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+        try #require(bound == 0 && Darwin.listen(server, 2) == 0)
+        let connected = withUnsafePointer(to: &addr) { p in
+            p.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(client, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+        try #require(connected == 0)
+        let peer = Darwin.accept(server, nil, nil)
+        try #require(peer >= 0)
+        defer { close(peer) }
+        let selfExec = try #require(Bundle.main.executableURL)
+        try Wire.verify(peer, expected: selfExec)
+        #expect(throws: DeskError.self) { try Wire.verify(peer, expected: URL(fileURLWithPath: "/usr/bin/true")) }
+    }
 }
 
 @MainActor @Suite(.serialized) struct DesktopReviewTests {
