@@ -8,6 +8,7 @@ import AppKit
     private var process: Process?
     private var input: Pipe?
     private var pending: Task<Void, Never>?
+    private var waitingForIdle = false
     private(set) var status = ""
     var beta: Bool {
         get { defaults.bool(forKey: "CeramicBeta") }
@@ -25,9 +26,13 @@ import AppKit
         self.model = model
         self.defaults = defaults
     }
+    static func disableSigPipe(_ handle: FileHandle) {
+        _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
+    }
     func start() {
         guard process == nil, !model.isolated else { return }
         let child = Process(), commands = Pipe(), events = Pipe()
+        Self.disableSigPipe(commands.fileHandleForWriting)
         child.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/CeramicUpdater")
         child.standardInput = commands
         child.standardOutput = events
@@ -52,6 +57,7 @@ import AppKit
     func stop() {
         pending?.cancel()
         pending = nil
+        waitingForIdle = false
         model.restartingForUpdate = false
         try? input?.fileHandleForWriting.close()
         input = nil
@@ -63,23 +69,32 @@ import AppKit
         catch { stop(); status = "Updater unavailable · Retry" }
     }
     private func configure() {
+        if !automatic && waitingForIdle {
+            pending?.cancel()
+            pending = nil
+            waitingForIdle = false
+            if status == "Waiting for Ceramic to be idle" { status = "" }
+        }
         send("settings \(beta ? 1 : 0) \(automatic ? 1 : 0) \(daily ? 1 : 0)")
     }
     func check() {
         start()
         if process != nil { send("check") }
     }
-    private func handle(_ event: String) {
+    func handle(_ event: String) {
         switch event {
         case "ready": status = ""
         case "feed": status = "Checked for updates"
         case "available": status = "Update available"
         case "error":
             pending?.cancel()
+            pending = nil
+            waitingForIdle = false
             model.restartingForUpdate = false
             status = "Update failed · Check again"
         case "idle", "restart":
             pending?.cancel()
+            waitingForIdle = event == "idle"
             status = "Waiting for Ceramic to be idle"
             pending = Task { [weak self] in
                 while !Task.isCancelled {
@@ -88,6 +103,7 @@ import AppKit
                     let quiet = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) >= 60 &&
                         CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) >= 60
                     if self.model.canRestartForUpdate && (!unattended || (self.automatic && quiet && !NSApp.isActive)) {
+                        self.waitingForIdle = false
                         self.model.restartingForUpdate = true
                         self.status = "Installing update…"
                         self.send("install")

@@ -1,6 +1,8 @@
 import AppKit
 import Foundation
 
+signal(SIGPIPE, SIG_IGN)
+
 let diagnostic: Diagnostics.Mode?
 do { diagnostic = try MainActor.assumeIsolated { try Diagnostics.parse(CommandLine.arguments) } }
 catch {

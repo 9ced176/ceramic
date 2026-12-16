@@ -80,7 +80,8 @@ int main(int argc, const char *argv[]) {
         FILE *commands = fdopen(dup(STDIN_FILENO), "r"); if (!commands) return 1;
         char initial[128];
         if (!fgets(initial, sizeof(initial), commands)) return 0;
-        [delegate command:[NSString stringWithUTF8String:initial]];
+        NSString *first = [[NSString stringWithUTF8String:initial] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        [delegate command:first];
         NSError *error = nil;
         if (![delegate.updater startUpdater:&error]) {
             NSLog(@"Cannot start updater %@",error); report(@"error"); return 2;

@@ -52,4 +52,39 @@ import Testing
         try Data("other".utf8).write(to: file)
         #expect(try !item.verify(file))
     }
+    @Test func idleWaitCancelsWhenAutomaticDisabled() throws {
+        let name = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let model = MacModel(isolated: true)
+        model.mode = .dictate
+        let updates = Updates(model, defaults: defaults)
+        updates.automatic = true
+        updates.handle("idle")
+        #expect(updates.status == "Waiting for Ceramic to be idle")
+        updates.automatic = false
+        #expect(updates.status.isEmpty)
+
+        updates.automatic = true
+        updates.handle("idle")
+        #expect(updates.status == "Waiting for Ceramic to be idle")
+        updates.daily = false
+        #expect(updates.status.isEmpty)
+
+        updates.handle("restart")
+        #expect(updates.status == "Waiting for Ceramic to be idle")
+        updates.automatic = false
+        #expect(updates.status == "Waiting for Ceramic to be idle")
+        updates.stop()
+    }
+    @Test func closedPipeThrowsWithoutSigpipe() throws {
+        let pipe = Pipe()
+        Updates.disableSigPipe(pipe.fileHandleForWriting)
+        try pipe.fileHandleForReading.close()
+        defer { try? pipe.fileHandleForWriting.close() }
+        var failed = false
+        do { try pipe.fileHandleForWriting.write(contentsOf: Data("check\n".utf8)) }
+        catch { failed = true }
+        #expect(failed)
+    }
 }
