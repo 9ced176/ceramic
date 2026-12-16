@@ -138,6 +138,8 @@ def inventory(bundle):
 
 
 def verify_licenses(assets):
+    expect((assets / "Licenses/Ceramic.txt").read_bytes() == (ROOT / "LICENSE").read_bytes(),
+           "Missing or stale Ceramic license")
     site = assets / "Dexter/lib/python3.13/site-packages"
     installed = set()
     for directory in site.glob("*.dist-info"):

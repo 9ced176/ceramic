@@ -10,6 +10,7 @@ import Vision
     let explain: (() async throws -> String)?
 
     static func explicit(_ phrase: String) -> Bool {
+        if SpokenRequest(phrase)?.asksAboutScreen == true { return true }
         let text = Language.short(phrase).folded
         return text.matches(#"^(?:what|where|why|how|describe|explain|look|read|help|summarize|walk|tell|show me what|do you see).*\b(?:screen|display|window|desktop|looking at|can you see|do you see|error|dialog|canvas)\b"#) != nil
     }

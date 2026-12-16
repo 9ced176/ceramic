@@ -3,9 +3,23 @@ import Combine
 import DesktopIPC
 import SwiftUI
 
-private final class CommandPanel: NSPanel {
+final class CommandPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    static func make() -> CommandPanel {
+        let panel = CommandPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.title = "Type a command"
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.level = .floating
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
+        panel.sharingType = .readOnly
+        panel.isReleasedWhenClosed = false
+        return panel
+    }
 }
 
 struct CommandBar: View {
@@ -244,17 +258,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if command != nil { dismissCommand(); return }
         guard model.permissions.keys, model.permissions.accessibility else { showSettings(.setup); return }
         guard !FocusSnapshot.isProtectedNow() else { model.show(.failure("Command entry is off in password fields.")); return }
-        let panel = CommandPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.title = "Type a command"
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
+        let panel = CommandPanel.make()
         panel.delegate = self
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
-        panel.level = .floating
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
-        panel.sharingType = .none
-        panel.isReleasedWhenClosed = false
         let view = NSHostingView(rootView: CommandBar(send: { [weak self] text in
             guard let self else { return }
             self.dismissCommand()

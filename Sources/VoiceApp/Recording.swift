@@ -39,6 +39,7 @@ struct Recording {
     private var reuse = BatchWindowReuseContext(maximumEntries: 24)
     var elapsed: Double { Double(sampleCount) / Double(Self.rate) }
     var full: Bool { sampleCount >= Self.maximum }
+    var shortRequest: [Float]? { sampleCount <= 4 * Self.rate && pieces.isEmpty ? buffer : nil }
 
     /// RMS in 20 ms bins. Cut only inside a quiet interval, long after the
     /// beginning of a part and with a little recorded silence on each side.

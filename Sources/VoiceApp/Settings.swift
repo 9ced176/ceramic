@@ -404,6 +404,7 @@ struct SettingsSurface: View {
                      : "Background targets the active app without moving your pointer. Asking to open an app brings it forward. Select one app to limit all actions to it.")
             }
             Section {
+                Toggle("Listen for answers after a held command", isOn: $model.settings.spokenAnswers)
                 Toggle("Speak replies", isOn: $model.settings.speak)
                 Picker("Voice", selection: $model.settings.voice) {
                     Text("Automatic").tag("")
@@ -413,7 +414,7 @@ struct SettingsSurface: View {
                     }
                 }.disabled(!model.settings.speak)
             } footer: {
-                Text("Pause until the reply ends before confirming. Say “cancel” to interrupt. The orb stays on through pauses. Say “stop listening” to end the session.")
+                Text("A held command can listen for a requested answer or confirmation for up to 45 seconds. Wait for the reply to end before confirming, or say “cancel” at any time. Double-tap keeps listening until you say “stop listening”.")
             }
             Section {
                 Toggle("Use Dexter for local targeting", isOn: $model.settings.policy.dexter)

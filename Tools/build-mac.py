@@ -163,6 +163,9 @@ def package(location, identity, main_keychain=None):
         agent = contents / "Helpers/CeramicUpdater"
         shutil.copy(updater / "CeramicUpdater", agent)
         sign(agent, nested_identity, "--identifier", info["CFBundleIdentifier"] + ".updater")
+        # Private caches and restrictive umasks can leave parts of a shared
+        # installation inaccessible. Only adjust the staged bundle.
+        run("/bin/chmod", "-R", "u+rwX,go+rX,go-w", bundle)
         sign_app(bundle, identity, main_keychain)
         run("/usr/bin/codesign", "--verify", "--strict", "--deep", "--verbose=2", bundle)
         if location.exists() or location.is_symlink():

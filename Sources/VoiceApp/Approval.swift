@@ -3,7 +3,7 @@ import CryptoKit
 
 struct Review: Equatable {
     enum Kind: String {
-        case launch, share, send, click, insert, shortcut, request, save
+        case quit, launch, share, send, click, insert, shortcut, request, save
     }
     let kind: Kind
     let title: String
@@ -31,6 +31,15 @@ struct Approval: Equatable, Identifiable {
         self.voiceAllowed = voiceAllowed
     }
     var phrase: String { "Confirm \(review.kind.rawValue) \(number)" }
+    var buttonLabel: String {
+        switch review.kind {
+        case .send: return "Send reply"
+        case .quit:
+            let label = review.title.utterance
+            return label.hasPrefix("Quit ") && label.count <= 28 ? label : "Quit app"
+        default: return "Allow once"
+        }
+    }
     var instruction: String {
         voiceAllowed ? "Say “\(phrase)” or cancel." : "Review this request in the menu bar."
     }

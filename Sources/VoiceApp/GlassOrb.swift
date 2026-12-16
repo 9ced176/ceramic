@@ -2,8 +2,7 @@ import CoreGraphics
 import SwiftUI
 
 /// Luminous fluid sphere inspired by organic voice orbs.
-/// Distinguishes dictation, locked, command, assistant, processing, done, and cancel
-/// through luminance polarity, swirl dynamics, and subtle halo cues rather than text bars.
+/// All states use the same blue glass. Size and motion convey activity.
 package struct GlassOrb: View {
     package enum Appearance: Equatable, Hashable, Sendable, CaseIterable {
         case dictate, locked, command, assistant, processing, done, cancel
@@ -28,8 +27,6 @@ package struct GlassOrb: View {
         self.speaking = speaking
         self.phaseElapsed = phaseElapsed
     }
-
-    private var isCommand: Bool { appearance == .command }
 
     package var body: some View {
         let clampedLevel = min(1, max(0, level))
@@ -74,17 +71,11 @@ package struct GlassOrb: View {
             .overlay(
                 Circle().strokeBorder(
                     LinearGradient(
-                        stops: isCommand
-                            ? [
-                                .init(color: .white.opacity(0.32), location: 0),
-                                .init(color: .white.opacity(0.14), location: 0.48),
-                                .init(color: .white.opacity(0.50), location: 1)
-                            ]
-                            : [
-                                .init(color: .white.opacity(0.78), location: 0),
-                                .init(color: Color(red: 0.22, green: 0.31, blue: 0.44).opacity(0.18), location: 0.52),
-                                .init(color: Color(red: 0.18, green: 0.25, blue: 0.38).opacity(0.30), location: 1)
-                            ],
+                        stops: [
+                            .init(color: .white.opacity(0.78), location: 0),
+                            .init(color: Color(red: 0.22, green: 0.31, blue: 0.44).opacity(0.18), location: 0.52),
+                            .init(color: Color(red: 0.18, green: 0.25, blue: 0.38).opacity(0.30), location: 1)
+                        ],
                         startPoint: .top,
                         endPoint: .bottom
                     ),
@@ -94,12 +85,12 @@ package struct GlassOrb: View {
             .overlay(
                 // Whisper-fine neutral hairline ensures crisp separation on bright white app pages.
                 Circle().stroke(
-                    isCommand ? Color.clear : Color(red: 0.11, green: 0.16, blue: 0.27).opacity(0.14),
+                    Color(red: 0.11, green: 0.16, blue: 0.27).opacity(0.14),
                     lineWidth: 0.5
                 )
             )
             .shadow(
-                color: isCommand ? .black.opacity(0.36) : Color(red: 0.09, green: 0.15, blue: 0.26).opacity(0.24),
+                color: Color(red: 0.09, green: 0.15, blue: 0.26).opacity(0.24),
                 radius: 5.5,
                 y: 2.5
             )
@@ -122,41 +113,11 @@ package enum OrbRenderer {
     private static let colorSpace = CGColorSpaceCreateDeviceRGB()
     private static let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
 
-    private static let dictatePalette: (RGB, RGB, RGB, RGB) = (
+    private static let bluePalette: (RGB, RGB, RGB, RGB) = (
         RGB(r: 62, g: 114, b: 214),
         RGB(r: 124, g: 172, b: 238),
         RGB(r: 208, g: 228, b: 254),
         RGB(r: 252, g: 254, b: 255)
-    )
-    private static let commandPalette: (RGB, RGB, RGB, RGB) = (
-        RGB(r: 16, g: 17, b: 25),
-        RGB(r: 48, g: 44, b: 58),
-        RGB(r: 186, g: 140, b: 108),
-        RGB(r: 252, g: 236, b: 214)
-    )
-    private static let assistantPalette: (RGB, RGB, RGB, RGB) = (
-        RGB(r: 48, g: 138, b: 136),
-        RGB(r: 118, g: 196, b: 192),
-        RGB(r: 202, g: 234, b: 246),
-        RGB(r: 252, g: 255, b: 255)
-    )
-    private static let processingPalette: (RGB, RGB, RGB, RGB) = (
-        RGB(r: 82, g: 118, b: 186),
-        RGB(r: 146, g: 176, b: 224),
-        RGB(r: 216, g: 230, b: 248),
-        RGB(r: 250, g: 253, b: 255)
-    )
-    private static let donePalette: (RGB, RGB, RGB, RGB) = (
-        RGB(r: 54, g: 166, b: 128),
-        RGB(r: 136, g: 218, b: 188),
-        RGB(r: 224, g: 250, b: 240),
-        RGB(r: 255, g: 255, b: 255)
-    )
-    private static let cancelPalette: (RGB, RGB, RGB, RGB) = (
-        RGB(r: 126, g: 134, b: 148),
-        RGB(r: 174, g: 180, b: 192),
-        RGB(r: 216, g: 220, b: 228),
-        RGB(r: 242, g: 245, b: 249)
     )
 
     static func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {
@@ -190,17 +151,6 @@ package enum OrbRenderer {
         )
     }
 
-    private static func palette(for appearance: GlassOrb.Appearance) -> (RGB, RGB, RGB, RGB) {
-        switch appearance {
-        case .dictate, .locked: dictatePalette
-        case .command: commandPalette
-        case .assistant: assistantPalette
-        case .processing: processingPalette
-        case .done: donePalette
-        case .cancel: cancelPalette
-        }
-    }
-
     /// Renders a square premultiplied-RGBA fluid sphere image.
     package static func render(
         appearance: GlassOrb.Appearance,
@@ -212,7 +162,6 @@ package enum OrbRenderer {
     ) -> CGImage? {
         let lvl = Float(min(1, max(0, level)))
         let t = Float(time.truncatingRemainder(dividingBy: 3600))
-        let isCmd = appearance == .command
         let isProc = appearance == .processing
         let isAsst = appearance == .assistant
         let isDone = appearance == .done
@@ -227,17 +176,11 @@ package enum OrbRenderer {
         let cr = cosf(rotA)
         let sr = sinf(rotA)
         let warp: Float = 0.62 + lvl * 0.42
-        let pal = palette(for: appearance)
 
         let doneGlow: Float = isDone
             ? Float(smoothstep(0, 0.18, phaseElapsed) * (1 - smoothstep(0.28, 0.95, phaseElapsed))) * 46
             : 0
         let speakBoost: Float = (isAsst && speaking) ? 0.08 * lvl : 0
-        let ringTarget: Float = 0.58 + lvl * 0.04
-        let ringGain: Float = 0.48 + lvl * 0.22
-        let innerFactor: Float = isCmd ? 0.28 : 0.30
-        let fresFactor: Float = isCmd ? 0.28 : 0.30
-        let specFactor: Float = isCmd ? 0.30 : 0.34
 
         var bytes = [UInt8](repeating: 0, count: size * size * 4)
         bytes.withUnsafeMutableBufferPointer { buf in
@@ -271,24 +214,16 @@ package enum OrbRenderer {
                         + 0.18 * cosf(sv * 2.05 - su * 1.1 - ph * 0.52)
 
                     let oneMinusZ = 1 - z
-                    let innerGlow = powf(oneMinusZ, 2.2) * innerFactor
+                    let innerGlow = powf(oneMinusZ, 2.2) * 0.30
                     f = clampF(f * 0.88 + innerGlow + speakBoost, 0, 1)
 
-                    if isCmd {
-                        let ringD = r - ringTarget
-                        let ring = expf(-ringD * ringD * 130) * ringGain
-                        // Keep the center dark even at the brightest point of
-                        // the swirl. The inner ring retains its full highlight.
-                        f = clampF(f * 0.72 + ring, 0, 1)
-                    }
-
-                    let rgb = sample(pal, f)
+                    let rgb = sample(bluePalette, f)
                     let ndl = clampF(0.74 + 0.28 * (nx * -0.32 + ny * -0.46 + z * 0.82), 0.46, 1.05)
-                    let fres = powf(oneMinusZ, 2.8) * fresFactor
+                    let fres = powf(oneMinusZ, 2.8) * 0.30
                     let dx = nx + 0.28
                     let dy = ny + 0.34
                     let distSpec = sqrtf(dx * dx + dy * dy)
-                    let spec = powf(clampF(1 - distSpec * 1.55, 0, 1), 3.4) * specFactor
+                    let spec = powf(clampF(1 - distSpec * 1.55, 0, 1), 3.4) * 0.34
                     let lift = fres + spec
 
                     let rCol = clampF(rgb.r * ndl + (255 - rgb.r) * lift + doneGlow, 0, 255)

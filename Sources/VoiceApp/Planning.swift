@@ -59,8 +59,13 @@ struct Planner: PlanningService {
         let namedService = ["tailremote.com", "www.tailremote.com"].contains(context.siteHost ?? "") || ([request] + context.clarifications.map(\.answer)).contains {
             $0.matches(#"\btail[\s-]?remote\b"#) != nil
         }
-        let instructions = Self.instructions + (context.siteHost == nil ? "" : "\n" + Self.siteAdvice) + (namedService ? "\n" + Self.tailRemote : "")
-        let size = context.siteHost == nil && context.clarifications.isEmpty ? Language.planSize(request) : .complex
+        var instructions = Self.instructions
+        if context.siteHost != nil { instructions += "\n" + Self.siteAdvice }
+        if context.guidanceOnly {
+            instructions += "\nGive one short answer or ask one clarifying question. Guidance only. No actions. Never ask for credentials, codes or links."
+        }
+        if namedService { instructions += "\n" + Self.tailRemote }
+        let size = context.siteHost == nil && !context.guidanceOnly && context.clarifications.isEmpty ? Language.planSize(request) : .complex
         (size == .complex ? CommandEvent.complexPlan : .routinePlan).record()
         let response = try await codex.plan(prompt, instructions: instructions, schema: Self.planSchema,
                                             size: size, effort: size.commandEffort)

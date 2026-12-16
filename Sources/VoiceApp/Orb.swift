@@ -56,13 +56,6 @@ extension VoiceMode {
         case .assistant: "waveform"
         }
     }
-    var tint: Color {
-        switch self {
-        case .dictate, .locked: Color(red: 0.55, green: 0.89, blue: 1)
-        case .command: Color(red: 1, green: 0.71, blue: 0.45)
-        case .assistant: Color(red: 0.66, green: 0.9, blue: 0.76)
-        }
-    }
 }
 
 struct OrbView: View {
@@ -134,6 +127,7 @@ struct OrbView: View {
 
     private var accessibilityTitle: String {
         if model.speaking { return "Speaking — click to quiet" }
+        if model.listeningForAnswer { return "Listening for your answer — click to cancel" }
         if model.doubleTap.writing { return "Dictation — click to finish" }
         switch appearance {
         case .dictate: return "Dictation — click to cancel"
@@ -154,7 +148,7 @@ struct OrbView: View {
         } else if model.speaking {
             model.voice.cancel()
         } else {
-            model.stop(clear: model.mode == .assistant)
+            model.stopFromOrb()
         }
     }
 
@@ -197,13 +191,13 @@ struct OrbView: View {
                 if let score = feedback.score {
                     ScorePanel(result: score, limit: availableWidth, snapshot: fixedTime != nil, resized: onControlsChange)
                         .id(score)
-                        .onTapGesture { model.cancelTurn() }
-                        .accessibilityAction(named: "Dismiss") { model.cancelTurn() }
+                        .onTapGesture { model.cancelFromCard() }
+                        .accessibilityAction(named: "Dismiss") { model.cancelFromCard() }
                 } else if feedback.kind == .message, feedback.detail.isEmpty, model.recovery == nil,
                           feedback.title.count <= 94 {
                     CaptionStrip(text: feedback.title.displaySafe, limit: availableWidth)
-                        .onTapGesture { model.cancelTurn() }
-                        .accessibilityAction(named: "Dismiss") { model.cancelTurn() }
+                        .onTapGesture { model.cancelFromCard() }
+                        .accessibilityAction(named: "Dismiss") { model.cancelFromCard() }
                 } else {
                     bodyCard(feedback)
                 }
@@ -235,7 +229,7 @@ struct OrbView: View {
             Text(verbatim: text).lineLimit(2).frame(maxWidth: 245)
             smallButton(model.speaking ? "Quiet" : "Stop") {
                 if model.speaking { model.voice.cancel() }
-                else { model.stop(clear: model.mode == .assistant) }
+                else { model.stopFromOrb() }
             }
         }
         .font(.system(size: 12.5))
@@ -314,7 +308,7 @@ struct OrbView: View {
         let recovery = model.recovery
         let hasDetail = !reply.detail.isEmpty || review != nil || recovery != nil
         let question = reply.kind == .question
-        let cardWidth: CGFloat = review == nil ? 360 : 408
+        let cardWidth = min(review == nil ? 360 : 408, max(238, availableWidth - 34))
         VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 Group {
@@ -329,7 +323,7 @@ struct OrbView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if hasDetail { Spacer(minLength: 1) }
                 if review == nil && recovery == nil {
-                    Button { model.cancelTurn() } label: {
+                    Button { model.cancelFromCard() } label: {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain).accessibilityLabel("Dismiss")
@@ -348,18 +342,27 @@ struct OrbView: View {
             if let review {
                 Divider()
                 if review.voiceAllowed {
-                    let prompt = model.mode == .assistant ? review.instruction :
-                        "Hold \(model.settings.keys.command.display) and say “\(review.phrase)”."
+                    let prompt: String = {
+                        if model.mode != .assistant {
+                            return "Hold \(model.settings.keys.command.display) and say “\(review.phrase)”."
+                        }
+                        if model.speaking { return "After I finish, say “\(review.phrase)” or “cancel”." }
+                        return "Listening · Say “\(review.phrase)” or “cancel”."
+                    }()
                     Text(prompt).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
-                    Button("Cancel") { model.cancelTurn() }
+                    Button("Cancel") { model.cancelFromCard() }
                     Spacer()
-                    Button(review.review.kind == .send ? "Send reply" : "Allow once") { model.approve(review.id) }
+                    Button(review.buttonLabel) { model.approve(review.id) }
                         .buttonStyle(.borderedProminent)
                 }.controlSize(.regular)
             } else if recovery != nil {
+                if model.mode == .assistant && model.capturing {
+                    Text("Say “copy text” or “discard text”.")
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                }
                 HStack {
                     Button("Discard") { model.hideResult() }
                     Spacer()
@@ -370,13 +373,16 @@ struct OrbView: View {
                     Spacer()
                     Button("Copy draft") { model.copyText() }.buttonStyle(.borderedProminent)
                 }
+            } else if question && model.listeningForAnswer {
+                Text(model.speaking ? "Answer after I finish, or say “cancel”." : "Listening · Say “cancel” to dismiss.")
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
             } else if question && model.mode != .assistant {
                 Text("Hold \(model.settings.keys.command.display) to answer or press Esc to cancel.")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
         }
         .frame(width: hasDetail || question ? cardWidth : nil, alignment: .leading)
-        .frame(maxWidth: hasDetail || question ? cardWidth : 360)
+        .frame(maxWidth: cardWidth)
         .padding(.horizontal, hasDetail ? 17 : 13).padding(.vertical, hasDetail ? 15 : 10)
         .background(panelSurface(hasDetail ? 21 : 17, detailed: hasDetail || question))
         .accessibilityElement(children: .contain)
@@ -385,14 +391,9 @@ struct OrbView: View {
 
 @MainActor
 final class OrbWindow {
-    private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+    static func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: true)
-    private var host: NSHostingView<OrbView>?
-    private var observation = Set<AnyCancellable>()
-    private let model: MacModel
-    private var screen: NSScreen?
-    init(_ model: MacModel) {
-        self.model = model
         panel.level = .statusBar
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -401,9 +402,21 @@ final class OrbWindow {
         panel.isFloatingPanel = true
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
-        panel.sharingType = .none
+        // Let macOS capture what the user sees. Sight separately excludes
+        // this process when Ceramic itself reads the display.
+        panel.sharingType = .readOnly
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.setAccessibilityLabel(AppIdentity.name + " voice controls")
+        return panel
+    }
+
+    private let panel = OrbWindow.makePanel()
+    private var host: NSHostingView<OrbView>?
+    private var observation = Set<AnyCancellable>()
+    private let model: MacModel
+    private var screen: NSScreen?
+    init(_ model: MacModel) {
+        self.model = model
         model.objectWillChange.debounce(for: .milliseconds(12), scheduler: DispatchQueue.main).sink { [weak self] in
             self?.refresh()
         }.store(in: &observation)

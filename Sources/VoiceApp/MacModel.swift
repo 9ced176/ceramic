@@ -43,6 +43,7 @@ final class MacModel: ObservableObject {
                 if settings.keys != oldValue.keys || settings.enabled != oldValue.enabled { registerKeys() }
             }
             if !settings.speak { voice.cancel() }
+            if listeningForAnswer && !settings.spokenAnswers { endAnswer() }
         }
     }
     @Published var permissions = AccessState()
@@ -68,6 +69,13 @@ final class MacModel: ObservableObject {
     @Published private(set) var doubleTap = DoubleTapSession()
     @Published var mode: VoiceMode?
     @Published var capturing = false
+    @Published private(set) var listeningForAnswer = false
+    // A bounded follow-up owns one live question. Repeating a code or a
+    // question must never turn a single hold into an open-ended session.
+    private var answerUntil: Double?
+    private var answerStarted: Double?
+    private var isContinuous: Bool { mode == .assistant && !listeningForAnswer }
+    private let responseLimit: Double
     @Published var working: String?
     @Published var feedback: Feedback?
     private var copyKey: Hotkey?
@@ -151,6 +159,7 @@ final class MacModel: ObservableObject {
         if !settings.enabled { return "Off" }
         if buffering { return "Command" }
         if doubleTap.writing { return "Dictating" }
+        if listeningForAnswer { return "Listening for your answer" }
         if let mode, capturing { return mode.rawValue }
         if busy { return "Working…" }
         if feedback?.approval != nil { return "Waiting for approval" }
@@ -171,7 +180,9 @@ final class MacModel: ObservableObject {
     private var interruptedEffect: String?
 
     init(storage: UserDefaults? = nil, assets: Assets = .bundled, isolated: Bool = false,
-         io: VoiceIO? = nil, workflow: Conversation? = nil, screen: DesktopService? = nil) {
+         io: VoiceIO? = nil, workflow: Conversation? = nil, screen: DesktopService? = nil,
+         responseLimit: Double = 45) {
+        self.responseLimit = min(45, max(0.05, responseLimit))
         self.isolated = isolated
         self.storage = storage
         self.assets = assets
@@ -457,12 +468,24 @@ final class MacModel: ObservableObject {
         switch action {
         case .start(let gesture):
             if mode == .locked { return }
+            if listeningForAnswer && (gesture == .hold || gesture == .explicitCommand) {
+                // The old shortcut remains usable even while hands-free answers are on.
+                endAnswer()
+                begin(.explicitCommand)
+                return
+            }
             if mode == .assistant {
                 if gesture == .doubleTap {
                     if !doubleTap.commands { stopMic() }
-                    else { stop(clear: true) }
+                    else {
+                        stop(clear: true)
+                    }
                 }
-                else if gesture == .explicitCommand && doubleTap.commands { stop(); begin(gesture) }
+                else if gesture == .explicitCommand && doubleTap.commands {
+                    // A command shortcut during continuous conversation can
+                    // quiet a reply without tearing down the live session.
+                    voice.cancel()
+                }
                 return
             }
             if gesture == .hold && busy { queueHold() }
@@ -478,7 +501,9 @@ final class MacModel: ObservableObject {
             if capturing && (mode == .command || mode == .dictate) { stop() }
         case .commandBox: if mode == nil && !busy && external == nil { openCommand() }
         case .cancel:
-            if showing || speaking { stop() }
+            if conversation.waiting {
+                if isContinuous { cancelTurn() } else { stop() }
+            } else if showing || speaking { stop() }
             closeCommand()
         case .emergency, .lostTap:
             stop(clear: true)
@@ -501,10 +526,11 @@ final class MacModel: ObservableObject {
         }
     }
 
-    private func begin(_ gesture: SpokenGesture) {
+    private func begin(_ gesture: SpokenGesture, answering: Bool = false) {
         guard canReceive, !commandEntryOpen, external == nil, mode == nil, !busy else { return }
-        guard permissions.ready else { openSetup(); return }
+        guard permissions.ready else { if !answering { openSetup() }; return }
         let focus = io.focus()
+        if answering && (focus.kind == .protected || io.protected()) { stop(clear: true); return }
         do {
             observation?.cancel()
             let selected = try Routing.mode(for: gesture, field: focus.kind)
@@ -522,6 +548,11 @@ final class MacModel: ObservableObject {
             if selected == .assistant && !conversation.waiting {
                 doubleTap = DoubleTapSession(state: .choosing, focus: focus)
             }
+            if answering {
+                doubleTap = DoubleTapSession()
+                listeningForAnswer = true
+                answerStarted = started
+            }
             mode = selected
             capturing = true
             elapsed = 0
@@ -535,7 +566,7 @@ final class MacModel: ObservableObject {
                 if selected != .assistant, !isolated, settings.policy.planner, gesture != .hold || focus.kind == .other {
                     codex.preparePlanning()
                 }
-                (selected == .assistant ? CommandEvent.conversationStarted : .commandStarted).record()
+                if !answering { (selected == .assistant ? CommandEvent.conversationStarted : .commandStarted).record() }
             }
             safetyTask = Task { [weak self] in
                 while !Task.isCancelled {
@@ -571,9 +602,38 @@ final class MacModel: ObservableObject {
                 }
             }
         } catch {
+            if answering {
+                // Keep the same review and deadline for the button or command shortcut.
+                return
+            }
             stop()
             show(.failure((error as? MacIssue)?.message ?? "Couldn’t start recording."))
         }
+    }
+
+    private func endAnswer(preserveLimit: Bool = false) {
+        if !preserveLimit { answerUntil = nil }
+        guard listeningForAnswer else { return }
+        listeningForAnswer = false
+        answerStarted = nil
+        streamVersion &+= 1
+        stopMic()
+        streamTask?.cancel()
+        streamTask = nil
+        warmTask?.cancel()
+        warmTask = nil
+        doubleTap = DoubleTapSession()
+        mode = nil
+        elapsed = 0
+        preview = ""
+    }
+
+    func stopFromOrb() {
+        stop(clear: mode == .assistant)
+    }
+
+    func cancelFromCard() {
+        cancelTurn()
     }
 
     private func stopMic() {
@@ -588,6 +648,26 @@ final class MacModel: ObservableObject {
         stopMic()
         preview = ""
         working = mode.isWriting ? "Transcribing on this Mac…" : "Listening back…"
+    }
+
+    // The held shortcut and a spoken correction use the same restricted
+    // executor. Neither can fall through to planning or previous context.
+    private func performShortcut(_ request: DesktopAction, from current: FocusSnapshot, token: Int) async throws {
+        defer { if token == turnVersion { working = nil; turnTask = nil } }
+        let proposal = try await desktop.prepare(request, policy: settings.policy)
+        try Task.checkCancellation()
+        let latest = io.focus()
+        guard token == turnVersion, !io.protected(),
+              current.owner == latest.owner, current.appID == latest.appID,
+              [.other, .unknown].contains(latest.kind) else { return }
+        if proposal.review != nil {
+            receive(conversation.reviewShortcut(proposal, policy: settings.policy), spoken: true)
+            return
+        }
+        let result = try await proposal.perform()
+        if token == turnVersion && !Task.isCancelled {
+            receive(result.verified ? .message(result.text) : .unverified(result.text), spoken: true)
+        }
     }
 
     private func record(_ stream: AsyncStream<MicInput.Packet>, mode type: VoiceMode, automatic: Bool, focus: FocusSnapshot,
@@ -614,7 +694,13 @@ final class MacModel: ObservableObject {
         try Task.checkCancellation()
         guard id == streamVersion else { return }
         if capturing { throw MacIssue("The microphone stopped unexpectedly.") }
-        let transcript = try await audio.finish(speech: speech, format: format, writing: type.isWriting)
+        var transcript = try await audio.finish(speech: speech, format: format, writing: type.isWriting)
+        if type == .command, automatic, !queued, id == streamVersion, health?.intact != false,
+           !io.protected(), !conversation.waiting, let samples = audio.shortRequest,
+           let check = CommandRecheck.candidate(transcript, focus: focus),
+           let alternative = try? await check.replay(samples, speech: speech, focus: focus, policy: settings.policy) {
+            transcript = alternative
+        }
         try Task.checkCancellation()
         guard id == streamVersion else { return }
         guard health?.intact != false else { throw MacIssue("The audio was incomplete. I discarded the recording.") }
@@ -629,9 +715,19 @@ final class MacModel: ObservableObject {
         if type.isWriting {
             // This branch has no calls to a parser, desktop targeting, Codex,
             // App Intents, T3 or Superhuman. The transcript is always data.
-            let result = try await io.insert(focus, transcript.text)
+            let result: FocusSnapshot.Result
+            do { result = try await io.insert(focus, transcript.text) }
+            catch {
+                guard id == streamVersion, !Task.isCancelled else { return }
+                guard !io.protected() else { stop(clear: true); return }
+                mode = nil
+                working = nil
+                holdText(transcript.text, reason: "I couldn’t verify the edit. Check the field before pasting.")
+                return
+            }
             try Task.checkCancellation()
             guard id == streamVersion else { return }
+            guard !io.protected() else { stop(clear: true); return }
             mode = nil
             working = nil
             switch result {
@@ -655,16 +751,50 @@ final class MacModel: ObservableObject {
         } else {
             self.mode = nil
             working = nil
+            let current = io.focus()
             if automatic && (focus.kind == .unknown || queued) {
+                if !queued && (Language.stop(transcript.text) || Language.cancel(transcript.text)) {
+                    submit(transcript.text, began: started, confidence: transcript.confidence, spoken: true)
+                    return
+                }
                 cancelTurn()
-                let current = io.focus()
                 guard current.kind != .protected else { stop(clear: true); return }
-                guard focus.owner != nil, current.owner != nil,
+                guard focus.owner != nil, current.owner != nil, focus.appID != nil, current.appID != nil,
                       [.other, .unknown].contains(current.kind),
                       !FocusSnapshot.terminals.contains(focus.appID ?? ""),
                       !FocusSnapshot.terminals.contains(current.appID ?? ""),
-                      transcript.confidence >= 0.6, let request = Desktop.limitedCommand(transcript.text) else {
+                      transcript.confidence >= 0.6 else {
                     holdText(transcript.text, reason: "I couldn’t identify a text field. Nothing inserted.")
+                    return
+                }
+                if !queued {
+                    guard current.owner == focus.owner && current.appID == focus.appID else {
+                        holdText(transcript.text, reason: "Focus changed. Nothing executed.")
+                        return
+                    }
+                    if HeldRequest.match(transcript.text, confidence: transcript.confidence) != nil {
+                        submit(transcript.text, began: started, confidence: transcript.confidence,
+                               spoken: true, limited: true)
+                        return
+                    }
+                }
+                guard let request = Desktop.limitedCommand(transcript.text) else {
+                    if !queued, settings.spokenAnswers, !settings.policy.guide,
+                       HeldRequest.shouldRetryLaunch(transcript.text, confidence: transcript.confidence, focus: focus) {
+                        let owner = focus.owner, app = focus.appID
+                        let question = conversation.requestLaunchRetry(policy: settings.policy) { [weak self] in
+                            guard let self, !self.io.protected() else { return false }
+                            let now = self.io.focus()
+                            return now.owner == owner && now.appID == app && [.other, .unknown].contains(now.kind)
+                        }
+                        receive(question, spoken: true)
+                        return
+                    }
+                    if case .desktop(.open) = Language.direct(transcript.text)?.first {
+                        holdText(transcript.text, reason: "I couldn’t match the app. Try saying “open” and just the app name.")
+                        return
+                    }
+                    holdText(transcript.text, reason: "I couldn’t tell whether to type or act. Double-tap to start a conversation.")
                     return
                 }
                 if current.owner != focus.owner || current.appID != focus.appID {
@@ -681,26 +811,14 @@ final class MacModel: ObservableObject {
                 CommandEvent.localRoute.record()
                 let token = nextTurn(request.summary)
                 turnTask = streamTask
-                defer { if token == turnVersion { working = nil; turnTask = nil } }
-                let proposal = try await desktop.prepare(request, policy: settings.policy)
-                try Task.checkCancellation()
-                let latest = io.focus()
-                guard token == turnVersion, !io.protected(),
-                      current.owner == latest.owner, current.appID == latest.appID,
-                      [.other, .unknown].contains(latest.kind) else { return }
-                if proposal.review != nil {
-                    receive(conversation.reviewShortcut(proposal, policy: settings.policy), spoken: true)
-                    return
-                }
-                let result = try await proposal.perform()
-                if token == turnVersion && !Task.isCancelled {
-                    receive(result.verified ? .message(result.text) : .unverified(result.text), spoken: true)
-                }
+                try await performShortcut(request, from: current, token: token)
                 return
             }
-            if automatic && !focus.stillNonText(io.focus()) {
+            if automatic && !focus.stillNonText(current) {
                 cancelTurn()
                 CommandEvent.focusChanged.record()
+                if current.kind != .protected {
+                }
                 show(.failure("Focus changed. I discarded the command."))
                 return
             }
@@ -712,6 +830,7 @@ final class MacModel: ObservableObject {
         var endpointer = try Endpointer(model: await speech.voiceDetector())
         var start = Timebase.now
         var overlap = false
+        var respondingTo: Int?
         var captions = CaptionCadence()
         var health: CaptureHealth?
         for await packet in stream {
@@ -735,7 +854,8 @@ final class MacModel: ObservableObject {
                     // delayed decode reaches the front of the queue.
                     start = endingAt - EchoGate.onsetLookback
                     overlap = voice.overlaps(start)
-                    if !overlap && doubleTap.commands && !isolated && settings.policy.planner { codex.preparePlanning() }
+                    respondingTo = conversation.waiting ? turnVersion : nil
+                    if !overlap && !conversation.waiting && doubleTap.commands && !isolated && settings.policy.planner { codex.preparePlanning() }
                     if !overlap && busy {
                         interruptedEffect = conversation.possibleEffect
                         cancelTurn()
@@ -747,15 +867,27 @@ final class MacModel: ObservableObject {
                     show(.failure("That turn was longer than 90 seconds. Ask in smaller parts."))
                 case .utterance(let samples):
                     let format = settings.dictation(using: applications)
-                    let result = try await speech.transcribe(samples, vocabulary: doubleTap.writing ? format.vocabulary : Vocabulary(),
+                    var result = try await speech.transcribe(samples, vocabulary: doubleTap.writing ? format.vocabulary : Vocabulary(),
                                                              punctuation: doubleTap.writing && format.spokenPunctuation)
+                    if doubleTap.commands, !overlap, Language.possibleSessionEnd(result.text) {
+                        result = try await speech.checkSessionEnd(result, in: samples)
+                    }
                     guard streamVersion == id, !Task.isCancelled else { return }
                     preview = ""
                     guard source?.intact != false else { throw MacIssue("The audio was interrupted. Assistant stopped.") }
                     let text = result.text
-                    guard !text.isEmpty else { CommandEvent.noSpeech.record(); continue }
-                    guard EchoGate.accept(text, overlapped: overlap || voice.overlaps(start)) else {
+                    guard !text.isEmpty else {
+                        CommandEvent.noSpeech.record()
+                        continue
+                    }
+                    guard EchoGate.accept(text, overlapped: overlap || voice.overlaps(start)) ||
+                        (conversation.approval != nil && respondingTo == turnVersion && Language.declinesReview(text)) else {
                         CommandEvent.echoFiltered.record()
+                        continue
+                    }
+                    // A concurrent click, Escape, expiry or replacement must
+                    // not turn an in-flight private answer into a new request.
+                    if let respondingTo, respondingTo != turnVersion, !Language.stop(text) {
                         continue
                     }
                     try await routeDoubleTap(result, began: start, id: id, split: false)
@@ -791,38 +923,66 @@ final class MacModel: ObservableObject {
         else { stop(clear: true) }
     }
 
+    private static let launchHint = "Say “open” and the app name again, or “cancel”."
+
     func routeDoubleTap(_ result: LocalSpeech.Transcript, began: Double, id: Int, split: Bool) async throws {
         let text = result.text, phrase = text.utterance.folded
+        guard streamVersion == id, !Task.isCancelled else { return }
         guard !io.protected() else { stop(clear: true); show(.failure("Stopped for privacy.")); return }
-        let startWriting = ["start dictation", "start dictating", "dictation mode", "switch to dictation"].contains(phrase)
-        let startCommands = ["command mode", "start command mode"].contains(phrase)
-        if !split, result.confidence < 0.6, startWriting || startCommands ||
-            (doubleTap.writing && ["finish dictation", "stop dictating", "end dictation", "switch to commands",
-                                   "stop listening", "cancel dictation", "discard dictation"].contains(phrase)) {
-            if !conversation.waiting { show(.message("Please repeat the mode change.")) }
+        if !split, !doubleTap.writing, conversation.approval != nil, Language.declinesReview(text) {
+            submit("cancel", began: began, confidence: result.confidence, spoken: true)
             return
         }
+        if doubleTap.commands, Language.possibleSessionEnd(text) {
+            // Never forward an unclear stop to a planner, even as an answer.
+            if conversation.waiting { cancelTurn() }
+            show(.message(capturing ? "Say “stop listening” to end the conversation." : "Cancelled."))
+            return
+        }
+        if listeningForAnswer {
+            guard !split, capturing, conversation.waiting, let until = answerUntil, Timebase.now < until,
+                  let opened = answerStarted, began >= opened - EchoGate.onsetLookback else {
+                cancelTurn()
+                return
+            }
+            // No generic mode switching or unrelated commands in this stream.
+            // Invalidate its buffered audio before awaiting the reviewed action.
+            let urgent = Language.cancel(text) || Language.stop(text)
+            if !urgent && result.confidence < 0.6 {
+                return
+            }
+            endAnswer(preserveLimit: true)
+            submit(text, began: began, confidence: result.confidence, spoken: true, answering: true)
+            return
+        }
+        let control = split ? nil : SessionControl.parse(text, writing: doubleTap.writing, recovering: recovery != nil)
+        if control != nil && result.confidence < 0.6 {
+            // Never hide the recovery card or a pending approval on a weak match.
+            if !conversation.waiting && recovery == nil { show(.message("Please repeat the voice control.")) }
+            return
+        }
+        let startWriting = control == .startWriting
+        let startCommands = control == .commands
         if doubleTap.writing {
-            if !split && result.confidence >= 0.6 {
-                switch phrase {
-                case "finish dictation", "stop dictating", "end dictation", "switch to commands", "command mode":
-                    try await finishDoubleTap(end: false, id: id)
-                    return
-                case "stop", "stop listening", "end session", "end conversation":
-                    try await finishDoubleTap(end: true, id: id)
-                    return
-                case "cancel dictation", "discard dictation", "cancel":
-                    doubleTap = DoubleTapSession()
-                    preview = ""
-                    show(.message("Dictation cancelled. Listening for commands."))
-                    return
-                case "scratch that", "delete the last sentence", "actually, change that last sentence", "change that last sentence":
-                    doubleTap.removeSentence()
-                    preview = String(doubleTap.draft.suffix(94))
-                    show(.message("Removed the last sentence. Keep dictating."))
-                    return
-                default: break
-                }
+            switch control {
+            case .startWriting: return
+            case .commands, .finishWriting:
+                try await finishDoubleTap(end: false, id: id)
+                return
+            case .stop:
+                try await finishDoubleTap(end: true, id: id)
+                return
+            case .discardDraft:
+                doubleTap = DoubleTapSession()
+                preview = ""
+                show(.message("Dictation cancelled. Listening for commands."))
+                return
+            case .scratch:
+                doubleTap.removeSentence()
+                preview = String(doubleTap.draft.suffix(94))
+                show(.message("Removed the last sentence. Keep dictating."))
+                return
+            default: break
             }
             doubleTap.append(text)
             preview = String(doubleTap.draft.suffix(94))
@@ -831,31 +991,82 @@ final class MacModel: ObservableObject {
         }
 
         if !capturing && doubleTap.commands { return }
+        switch control {
+        case .discardRecovered:
+            hideResult()
+            show(.message("Discarded. Listening for commands."))
+            return
+        case .copyRecovered:
+            copyText()
+            return
+        case .finishWriting, .discardDraft:
+            if !conversation.waiting && recovery == nil && doubleTap.commands {
+                show(.message("Dictation is off. Listening for commands."))
+            }
+            return
+        default: break
+        }
         if Language.stop(text) || Language.cancel(text) {
             if !doubleTap.commands { doubleTap = DoubleTapSession(state: .choosing, focus: io.focus()) }
             submit(text, began: began, confidence: result.confidence, spoken: true)
             return
         }
-        if doubleTap.commands && (conversation.waiting || !startWriting) {
+        // A mode selection is never a planner reply or an approval.
+        if doubleTap.commands && !split && (startCommands || startWriting) {
+            cancelTurn()
+            if startCommands { show(.message("Listening for commands.")); return }
+        } else if doubleTap.commands {
             submit(text, began: began, confidence: result.confidence, spoken: true)
             return
         }
         var original = result, onset = began
         let intent: DoubleTapIntent
-        if case .asking(let pending, let recorded, let issued) = doubleTap.state {
+        if case .asking(let pending, let recorded, let issued, let retryLaunch) = doubleTap.state {
             guard began >= issued, Timebase.now - issued < 90, result.confidence >= 0.6 else {
-                stop(clear: true)
-                holdText(pending.text, reason: "I couldn’t verify the choice. Nothing sent or inserted.")
+                if Timebase.now - issued < 90 && capturing {
+                    return
+                }
+                doubleTap = DoubleTapSession()
+                if !capturing { stop(clear: true) }
+                holdText(pending.text, reason: "The choice expired. Nothing sent or inserted.")
                 return
             }
             original = pending
             onset = recorded
-            switch phrase {
-            case "dictation", "dictate", "dictate it", "dictation mode": intent = .dictation
-            case "command", "command mode", "a command": intent = .command
-            default:
-                stop(clear: true)
-                holdText(pending.text + " " + text, reason: "I didn’t hear a choice. Nothing sent or inserted.")
+            if startWriting || ["dictation", "dictate", "dictate it"].contains(phrase) { intent = .dictation }
+            else if startCommands || ["command", "a command"].contains(phrase) { intent = .command }
+            else if retryLaunch, !split, capturing, !conversation.waiting, !busy,
+                    let app = DoubleTapIntent.launchRequest(text, confidence: result.confidence, focus: doubleTap.focus),
+                    let (target, bundle) = try? Desktop.target(app), case .app = target,
+                    settings.policy.scope.permits(bundle) {
+                let current = io.focus()
+                guard let initial = doubleTap.focus, current.appID == initial.appID,
+                      initial.owner == current.owner, [.unknown, .other].contains(current.kind),
+                      !io.protected() else {
+                    cancelTurn()
+                    show(.message("Focus changed. Nothing opened."))
+                    return
+                }
+                // Discard the unresolved phrase. Only the new, complete
+                // command is eligible, and it can only open an installed app.
+                cancelTurn()
+                doubleTap = DoubleTapSession()
+                CommandEvent.localRoute.record()
+                let action = DesktopAction.open(app)
+                let token = nextTurn(action.summary)
+                turnTask = Task {
+                    guard token == turnVersion, !Task.isCancelled else { return }
+                    do { try await performShortcut(action, from: current, token: token) }
+                    catch {
+                        guard token == turnVersion, !Task.isCancelled else { return }
+                        show(.failure((error as? MacIssue)?.message ?? "I couldn’t verify that launch."))
+                    }
+                }
+                return
+            } else {
+                if settings.speak && !isolated {
+                    voice.play(retryLaunch ? Self.launchHint : "Say dictation, command, or cancel.", voice: settings.voice)
+                }
                 return
             }
         } else if startWriting && result.confidence >= 0.6 {
@@ -878,7 +1089,7 @@ final class MacModel: ObservableObject {
         case .command:
             guard capturing else { return }
             if let initial = doubleTap.focus, initial.owner != io.focus().owner {
-                stop(clear: true)
+                doubleTap = DoubleTapSession(state: .choosing, focus: io.focus())
                 holdText(original.text, reason: "Focus changed. Nothing sent or inserted.")
                 return
             }
@@ -890,17 +1101,22 @@ final class MacModel: ObservableObject {
                 holdText(text, reason: "Nothing sent or inserted.")
                 return
             }
-            doubleTap.state = .asking(original, onset, Timebase.now)
-            let question = "Dictation or command?"
-            show(.ask(question, "Say “dictation”, “command” or “cancel”."))
-            if settings.speak && !isolated { voice.play(question, voice: settings.voice) }
+            let name = DoubleTapIntent.launchRequest(original.text, confidence: original.confidence, focus: doubleTap.focus)
+            let retryLaunch = name.map { (try? Desktop.target($0)) == nil } ?? false
+            doubleTap.state = .asking(original, onset, Timebase.now, retryLaunch: retryLaunch)
+            let question = retryLaunch ? "Which app should I open?" : "Dictation or command?"
+            show(.ask(question, retryLaunch ? Self.launchHint : "Say “dictation”, “command” or “cancel”."))
+            if settings.speak && !isolated {
+                voice.play(retryLaunch ? Self.launchHint : question, voice: settings.voice)
+            }
         case .dictation:
             guard let focus = doubleTap.focus, focus.kind == .text, settings.policy.scope.permits(focus.appID ?? "") else {
                 if original.text.isEmpty {
                     doubleTap = DoubleTapSession()
                     show(.message("Focus a writable field first. I’m still listening for commands."))
                 } else {
-                    stop(clear: true)
+                    doubleTap = DoubleTapSession(state: .choosing, focus: io.focus())
+                    if !capturing { stop(clear: true) }
                     holdText(original.text, reason: "No writable field in scope. Nothing sent or inserted.")
                 }
                 return
@@ -924,10 +1140,20 @@ final class MacModel: ObservableObject {
             return
         }
         working = "Inserting dictation…"
-        let result = try await io.insert(focus, text)
+        let result: FocusSnapshot.Result
+        do { result = try await io.insert(focus, text) }
+        catch {
+            guard streamVersion == id, !Task.isCancelled else { return }
+            guard !io.protected() else { stop(clear: true); return }
+            working = nil
+            if end { stop(clear: true) }
+            holdText(text, reason: "I couldn’t verify the edit. Check the field before pasting.")
+            return
+        }
         guard streamVersion == id, !Task.isCancelled else { return }
+        guard !io.protected() else { stop(clear: true); return }
         working = nil
-        if end || result != .verified { stop(clear: true) }
+        if end { stop(clear: true) }
         switch result {
         case .verified:
             show(.message(end ? "Inserted." : "Inserted. Listening for commands."))
@@ -939,7 +1165,8 @@ final class MacModel: ObservableObject {
         }
     }
 
-    func submit(_ words: String, began: Double? = nil, confidence: Float = 1, spoken: Bool = false) {
+    func submit(_ words: String, began: Double? = nil, confidence: Float = 1, spoken: Bool = false,
+                answering: Bool = false, limited: Bool = false) {
         guard canReceive, !doubleTap.writing, !words.trimmed.isEmpty, mode == nil || mode == .assistant, external == nil else { return }
         if Language.stop(words) || Language.cancel(words) {
             let possible = conversation.possibleEffect ?? interruptedEffect
@@ -959,7 +1186,8 @@ final class MacModel: ObservableObject {
         if mode == .assistant, spoken, !conversation.waiting, confidence >= 0.6 { settleCaption(words) }
         let version = nextTurn("Working…")
         turnTask = Task {
-            let reply = await conversation.hear(words, policy: policy, voiceBegan: spoken ? began : nil, confidence: confidence)
+            let reply = await conversation.hear(words, policy: policy, voiceBegan: spoken ? began : nil, confidence: confidence,
+                                                limited: limited, answering: answering)
             guard turnVersion == version, !Task.isCancelled else { return }
             guard !io.protected() else { stop(clear: true); show(.failure("Stopped for privacy.")); return }
             switch reply.kind {
@@ -976,13 +1204,15 @@ final class MacModel: ObservableObject {
         voice.cancel()
         if external != nil { approveExternal(id); return }
         guard !io.protected() else { stop(clear: true); return }
+        let voiced = mode == .assistant
+        endAnswer(preserveLimit: true)
         hideResult()
         let policy = settings.policy
         let version = nextTurn("Checking…")
         turnTask = Task {
             let reply = await conversation.approve(id, policy: policy)
             guard !Task.isCancelled, version == turnVersion else { return }
-            receive(reply, spoken: mode == .assistant)
+            receive(reply, spoken: voiced)
         }
     }
     func nextTurn(_ text: String) -> Int {
@@ -994,6 +1224,26 @@ final class MacModel: ObservableObject {
         working = nil
         turnTask = nil
         if reply.kind == .stopped { stop(clear: true) }
+        if conversation.waiting && reply.kind != .question && reply.approval == nil {
+            // Never leave a hidden question armed after an ordinary result.
+            conversation.interrupt()
+        }
+        let prompt = conversation.waiting && (reply.kind == .question || reply.approval?.voiceAllowed == true)
+        if !prompt { answerUntil = nil }
+        if spoken && prompt && mode == nil && external == nil && settings.spokenAnswers && !io.protected() {
+            // Never reuse queued clips as answers to a prompt they predate.
+            clearClips()
+            let now = Timebase.now
+            let deadline = min(answerUntil ?? now + responseLimit, conversation.responseDeadline ?? now + responseLimit)
+            if deadline > now {
+                answerUntil = deadline
+                begin(.doubleTap, answering: true)
+            } else {
+                cancelTurn()
+                show(.message("That question expired."))
+                return
+            }
+        }
         show(reply)
         delayedReply?.cancel()
         if spoken && clips.isEmpty && settings.speak && !isolated {
@@ -1013,6 +1263,7 @@ final class MacModel: ObservableObject {
         }
     }
     func cancelTurn(clear: Bool = false) {
+        endAnswer()
         if case .asking = doubleTap.state { doubleTap = DoubleTapSession(state: .choosing, focus: io.focus()) }
         settleCaption()
         delayedReply?.cancel()
@@ -1028,6 +1279,9 @@ final class MacModel: ObservableObject {
         hideResult()
     }
     func stop(clear: Bool = false) {
+        listeningForAnswer = false
+        answerUntil = nil
+        answerStarted = nil
         doubleTap = DoubleTapSession()
         codex.discardPlanning()
         clearClips()
@@ -1056,7 +1310,9 @@ final class MacModel: ObservableObject {
         expiration?.cancel()
         feedback = response
         let seconds: Double
-        if let approval = response.approval { seconds = max(0, approval.deadline - Timebase.now) }
+        if listeningForAnswer, let limit = answerUntil { seconds = max(0, limit - Timebase.now) }
+        else if let approval = response.approval { seconds = max(0, approval.deadline - Timebase.now) }
+        else if response.kind == .question, let limit = conversation.responseDeadline { seconds = max(0, limit - Timebase.now) }
         else if recovery != nil || response.copyableDraft != nil { seconds = 180 }
         else if response.kind == .question { seconds = 90 }
         else if response.title == "Inserted." { seconds = 0.95 }
@@ -1069,7 +1325,8 @@ final class MacModel: ObservableObject {
             if response.approval != nil || response.kind == .question {
                 // Discard an unfinished reply as well. It may contain a code
                 // or a fragment that must never be reinterpreted as a command.
-                if self.mode == .command || !self.doubleTap.commands { self.stop() } else { self.cancelTurn() }
+                if self.mode == .command || (!self.doubleTap.commands && !self.capturing) { self.stop() }
+                else { self.cancelTurn() }
             }
             else { self.hideResult(); self.conversation.hidePointer() }
         }
@@ -1089,10 +1346,11 @@ final class MacModel: ObservableObject {
         show(.unverified(reason))
     }
     func copyText() {
-        guard let recovery = recovery ?? feedback?.copyableDraft, !isolated, !io.protected() else { return }
-        let board = NSPasteboard.general
-        board.prepareForNewContents(with: .currentHostOnly)
-        guard board.setString(recovery, forType: .string) else { return }
+        guard let recovery = recovery ?? feedback?.copyableDraft, !io.protected() else { return }
+        guard io.copyLocally(recovery) else {
+            show(.failure("I couldn’t copy the text. It’s still here."))
+            return
+        }
         hideResult()
         show(.message("Copied to this Mac."))
     }

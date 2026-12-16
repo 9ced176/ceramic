@@ -83,9 +83,9 @@ import Testing
         rig.insertResult = .moved
         try await say("Hello Josh, how are you?", in: rig) { rig.model.doubleTap.writing }
         try await say("Finish dictation.", in: rig) { rig.model.recovery != nil }
-        #expect(rig.inserts.isEmpty && rig.h.planner.requests.isEmpty && rig.model.mode == nil)
-        rig.model.handle(.start(.doubleTap))
-        try await say("Hello Josh, how are you?", in: rig) { rig.model.doubleTap.writing }
+        #expect(rig.inserts.isEmpty && rig.h.planner.requests.isEmpty && rig.model.mode == .assistant)
+        #expect(rig.model.capturing && rig.model.recovery?.folded.contains("hello") == true)
+        try await say("Start dictation.", in: rig) { rig.model.doubleTap.writing }
         try await say("Cancel dictation.", in: rig) { rig.model.doubleTap.commands }
         #expect(rig.inserts.isEmpty && rig.model.doubleTap.draft.isEmpty && rig.h.planner.requests.isEmpty)
     }

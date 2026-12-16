@@ -131,7 +131,7 @@ for key, value in build_time_vars.items():
             copy(dist, site / dist.name)
     copy(root / "Resources/Controls.png", dest / "Controls.png")
     for name, path in [
-
+        ("Ceramic", root),
         ("Dexter", tools / "dexter"),
         ("FluidAudio", root / ".build/checkouts/FluidAudio"),
     ]:

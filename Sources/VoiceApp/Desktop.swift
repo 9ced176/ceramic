@@ -25,9 +25,20 @@ final class Desktop: DesktopService {
     static func directSteps(_ words: String, spoken: Bool) -> [Step]? {
         let steps = Language.direct(words)
         guard spoken else { return steps }
+        if let action = spokenShortcut(words, original: steps) { return [.desktop(action)] }
+        return repairedName(words, steps: steps)
+    }
+
+    private static func repairedName(_ words: String, steps: [Step]?) -> [Step]? {
         let heard: String
         if let steps, steps.count == 1, case .desktop(.open(let name)) = steps[0] {
             heard = AppNames.normalized(name)
+            if OpenTarget.spokenGrokBot(heard, home: InstalledTools.home, list: { path in
+                (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []
+            }, identifier: { Bundle(path: $0)?.bundleIdentifier }) {
+                CommandEvent.appAlias.record()
+                return [.desktop(.open("Grok Bot"))]
+            }
             guard ["dea", "deer", "dee ah", "dea browser", "deer browser", "dee ah browser"].contains(heard.folded)
             else { return steps }
         } else if Language.short(words).folded == "opendr" {
@@ -38,7 +49,47 @@ final class Desktop: DesktopService {
         return [.desktop(.open("Dia"))]
     }
 
-    // Ambiguous focus never grants access to the conversational planner.
+    /// The normalizer is limited to local, complete requests. Its output
+    /// cannot represent typing, lock, consent, a send or an arbitrary click.
+    private static func spokenShortcut(_ words: String, original: [Step]?) -> DesktopAction? {
+        guard let input = SpokenRequest(words) else { return nil }
+        let text = input.body
+        if let local = input.simpleAction { return local }
+        if let parts = text.matches(#"^(?:open(?: up)?|launch|bring up) ([\p{L}\p{N} '().-]{1,64}?)(?: in |,? (?:and (?:then )?|then )(?:(?:make|put) (?:it|that|the window) (?:in |into )?|go (?:into )?|enter )?)full[ -]?screen(?: mode)?$"#),
+           let name = resolvedLaunchName(parts[1]) {
+            return .openFullScreen(name)
+        }
+        // Only a whole, resolved name may use an alternative expression.
+        // Quit always proceeds through AppQuit's normal, fresh review.
+        if let parts = text.matches(#"^(?:quit|quid) (.+)$"#),
+           let parsed = Language.direct("Quit " + parts[1]), parsed.count == 1,
+           case .desktop(.quit(let name)) = parsed[0],
+           let (target, _) = try? target(name), case .app = target { return .quit(name) }
+        guard let rawName = input.launchName else { return nil }
+        // Exact names and aliases take precedence over grammatical suffixes.
+        if let original, original.count == 1, case .desktop(.open(let name)) = original[0],
+           (try? target(name)) != nil { return nil }
+        guard let name = resolvedLaunchName(rawName) else { return nil }
+        return .open(name)
+    }
+
+    private static func resolvedLaunchName(_ name: String) -> String? {
+        guard name.matches(#"\b(?:and|or|then|after|before|except|if|unless|instead|while|full[ -]?screen)\b"#) == nil else { return nil }
+        // A literal app whose name ends in "app" must still win.
+        var options = [name]
+        if name.folded.hasSuffix(" app") { options.append(String(name.dropLast(4))) }
+        for candidate in options {
+            let phrase = "Open " + candidate
+            guard let steps = repairedName(phrase, steps: Language.direct(phrase)), steps.count == 1,
+                  case .desktop(.open(let app)) = steps[0],
+                  let (resolved, _) = try? target(app), case .app = resolved else { continue }
+            return AppNames.normalized(app)
+        }
+        return nil
+    }
+
+    // Queued and unrecognized-focus shortcuts are local only. Fresh,
+    // explicitly reviewed requests are handled separately in HeldRequest.
     static func limitedCommand(_ words: String) -> DesktopAction? {
         guard let list = directSteps(words, spoken: true), list.count == 1,
               case let .desktop(request) = list[0] else { return nil }
@@ -89,16 +140,21 @@ final class Desktop: DesktopService {
         }
     }
 
-    private func open(_ name: String, policy: ControlPolicy) throws -> DesktopProposal {
+    private func open(_ name: String, policy: ControlPolicy, fullScreen: Bool = false) throws -> DesktopProposal {
         CommandEvent.openRequested.record()
         let (target, identifier) = try Self.target(name)
         try policy.scope.require(identifier)
         try policy.requireIntegration(for: identifier)
         let display = AppNames.normalized(name)
-        if policy.guide { return DesktopProposal { Outcome("Open \(display) from Spotlight with ⌘Space.") } }
+        if fullScreen, case .folder = target { throw MacIssue("Name an application to open full screen.") }
+        if policy.guide {
+            return DesktopProposal { Outcome("Open \(display) from Spotlight with ⌘Space." +
+                (fullScreen ? " Then use the green window button." : "")) }
+        }
         return DesktopProposal(app: display) {
             try Task.checkCancellation()
             let workspace = NSWorkspace.shared
+            var launched: ProcessIdentity?
             switch target {
             case .app(let path):
                 let url = URL(fileURLWithPath: path)
@@ -109,6 +165,7 @@ final class Desktop: DesktopService {
                 CommandEvent.launchRequested.record()
                 let app = try await workspace.openApplication(at: url, configuration: config)
                 guard app.bundleIdentifier == identifier else { throw MacIssue("I couldn’t verify the application.") }
+                if fullScreen { launched = ProcessIdentity.of(app.processIdentifier) }
             case .folder(let path):
                 guard workspace.open(URL(fileURLWithPath: path, isDirectory: true)) else { throw MacIssue("Finder didn’t open that folder.") }
             }
@@ -119,6 +176,16 @@ final class Desktop: DesktopService {
                         let root = AXNode.application(pid: active.processIdentifier)
                         let folder = URL(fileURLWithPath: path).lastPathComponent
                         guard root.allWindows.contains(where: { $0.title.folded == folder.folded }) else { continue }
+                    }
+                    if fullScreen {
+                        guard let launched, ProcessIdentity.of(active.processIdentifier) == launched else {
+                            throw MacIssue("The app changed. I left its windows alone.")
+                        }
+                        try Sight.guardTarget(active, launched)
+                        guard AXNode.application(pid: launched.pid).windowWithFocus != nil else { continue }
+                        let proposal = try self.fullScreenProposal(active, launched, enter: true, game: nil)
+                        CommandEvent.foregroundVerified.record()
+                        return try await proposal.perform()
                     }
                     CommandEvent.foregroundVerified.record()
                     return Outcome("\(display) is open.")
@@ -188,6 +255,40 @@ final class Desktop: DesktopService {
         return Outcome(summary + " I couldn’t verify the result.", verified: false)
     }
 
+    private func fullScreenProposal(_ app: NSRunningApplication, _ identity: ProcessIdentity,
+                                    enter: Bool, game: URL?) throws -> DesktopProposal {
+        guard let identifier = app.bundleIdentifier else { throw MacIssue("I couldn’t identify the active app.") }
+        let appName = app.localizedName ?? identifier
+        let root = AXNode.application(pid: identity.pid)
+        guard let window = root.windowWithFocus else { throw MacIssue("Bring the window forward first.") }
+        return DesktopProposal(app: appName) {
+            try Task.checkCancellation()
+            try Sight.guardTarget(app, identity)
+            if let game {
+                guard let tab = self.gameWindow, tab.page == game, tab.owner == identity,
+                      GamePage.permitsChange(bundle: identifier, sameWindow: CFEqual(tab.window, window.element),
+                                             expected: game, actual: Self.document(window)) else {
+                    throw MacIssue("I couldn’t verify the game tab. Bring it forward, then say “enter full screen”.")
+                }
+            }
+            guard let current = root.windowWithFocus, CFEqual(current.element, window.element),
+                  let actual = window.attr("AXFullScreen") as? Bool else {
+                throw MacIssue("I couldn’t check this window’s full-screen state.")
+            }
+            let result = enter ? "\(appName) is full screen." : "\(appName) left full screen."
+            if actual == enter { return Outcome(result) }
+            guard window.isSettable("AXFullScreen"),
+                  window.set("AXFullScreen", enter ? kCFBooleanTrue : kCFBooleanFalse) else {
+                throw MacIssue("This window didn’t accept the full-screen change.")
+            }
+            for _ in 0..<24 {
+                try await Task.sleep(for: .milliseconds(80))
+                if window.attr("AXFullScreen") as? Bool == enter { return Outcome(result) }
+            }
+            return Outcome("Check the window. I couldn’t verify the change.", verified: false)
+        }
+    }
+
     func prepare(_ action: DesktopAction, policy: ControlPolicy) async throws -> DesktopProposal {
         try Task.checkCancellation()
         if case .gamePage(let url) = action {
@@ -216,9 +317,11 @@ final class Desktop: DesktopService {
                 return Outcome("I sent the game to Safari. Check that the page loaded.", verified: false)
             }
         }
+        if case .quit(let name) = action { return try AppQuit.live(name, policy) }
         if case .lockScreen = action { return try ScreenLock().proposal(policy) }
         if case .playback(let request) = action { return try request.proposal(policy) }
         if case .open(let name) = action { return try open(name, policy: policy) }
+        if case .openFullScreen(let name) = action { return try open(name, policy: policy, fullScreen: true) }
         if case .space(let right) = action { return try space(right, policy: policy) }
         guard AXIsProcessTrusted(), let app = Apps.frontmost, let identifier = app.bundleIdentifier,
               let identity = ProcessIdentity.of(app.processIdentifier) else { throw MacIssue("Allow Accessibility in Settings.") }
@@ -230,33 +333,7 @@ final class Desktop: DesktopService {
         switch action {
         case .fullScreen(let enter, let game):
             if policy.guide { return DesktopProposal { Outcome("Use the green window button in \(appName).") } }
-            guard let window = root.windowWithFocus else { throw MacIssue("Bring the window forward first.") }
-            return DesktopProposal(app: appName) {
-                try Task.checkCancellation()
-                try Sight.guardTarget(app, identity)
-                if let game {
-                    guard let tab = self.gameWindow, tab.page == game, tab.owner == identity,
-                          GamePage.permitsChange(bundle: identifier, sameWindow: CFEqual(tab.window, window.element),
-                                                 expected: game, actual: Self.document(window)) else {
-                        throw MacIssue("I couldn’t verify the game tab. Bring it forward, then say “enter full screen”.")
-                    }
-                }
-                guard let current = root.windowWithFocus, CFEqual(current.element, window.element),
-                      let actual = window.attr("AXFullScreen") as? Bool else {
-                    throw MacIssue("I couldn’t check this window’s full-screen state.")
-                }
-                let result = enter ? "\(appName) is full screen." : "\(appName) left full screen."
-                if actual == enter { return Outcome(result) }
-                guard window.isSettable("AXFullScreen"),
-                      window.set("AXFullScreen", enter ? kCFBooleanTrue : kCFBooleanFalse) else {
-                    throw MacIssue("This window didn’t accept the full-screen change.")
-                }
-                for _ in 0..<24 {
-                    try await Task.sleep(for: .milliseconds(80))
-                    if window.attr("AXFullScreen") as? Bool == enter { return Outcome(result) }
-                }
-                return Outcome("Check the window. I couldn’t verify the change.", verified: false)
-            }
+            return try fullScreenProposal(app, identity, enter: enter, game: game)
         case .target(let name, let pointOnly):
             return try await target(name, app: app, identity: identity, policy: policy, pointOnly: policy.guide || pointOnly)
         case .remoteText(let text):

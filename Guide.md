@@ -10,11 +10,21 @@ Review the destination and exact details of a request before approving it. If a 
 
 ## Choosing by voice
 
-Double-tap Control + Option and speak. Ceramic uses local speech recognition, text-field focus, familiar command patterns and, when available, Apple’s on-device language model. If asked, say “dictation” or “command” to use your original words. “Cancel” drops the choice. A pending review or question still takes priority.
+Double-tap Control + Option and speak. Ceramic uses local speech recognition, text-field focus, familiar command patterns and, when available, Apple’s on-device language model. If asked, say “dictation” or “command” to use your original words. “Cancel” drops the choice. If Ceramic asks which app to open, repeat “Open” with the app name. For example, say “Open Grok Bot.” Only the new request is used. A pending review or question still takes priority.
 
 In a writable field, start a message naturally, or say “start dictation” first to force writing. Check the orb for “Dictating.” Pauses and command-like sentences stay in the draft. Say “scratch that” separately to remove the last sentence, then dictate its replacement. “Finish dictation” inserts once and keeps listening for commands. Double-tap again or say “stop listening” to insert and end. “Cancel dictation” discards the draft. These standalone phrases are reserved. Use held or locked dictation for fully literal text.
 
-Say “command mode” to choose commands explicitly. Once giving commands, say “start dictation” in a field to switch back. The initial decision stays local. Commands can still use your configured planner.
+Say “command mode” to choose commands explicitly. Once giving commands, say “start dictation” in a field to switch back. You can also say “switch back to command mode” to finish a draft and keep listening. If the field changes during dictation, say “copy that text” while the recovery card is visible. The initial decision stays local. Commands can still use your configured planner.
+
+In command mode, try “switch back to Safari,” “put it in full screen,” or “would you mind quitting Safari?” Say “never mind” to cancel a request and keep talking. Say “stop listening” to end the conversation.
+
+## Answering a held command
+
+After a held command, Ceramic listens again only for a requested answer or voice confirmation. The card shows when it is ready. You have up to 45 seconds. Say “cancel” to dismiss the request. You can turn this off in Settings → Assistant. Held dictation always ends on release.
+
+When Ceramic asks which app to open after a held command, say “open” followed by the app name. You get one spoken retry. Changing apps or moving into a text field cancels it. If speech is unclear, a short command may be checked again locally against the same audio.
+
+If a web app cannot identify the field, Ceramic still recognizes commands like “Quit Safari,” “Open Safari in full screen,” “Play music,” and “What’s on my screen?” Quitting requires a fresh review, even when the app is in the background. For a clear setup question, Ceramic can offer guidance. Say “ask ChatGPT” to share just the request and up to one spoken answer. This path cannot perform desktop actions.
 
 ## Hands-free control
 
@@ -36,7 +46,7 @@ Ceramic uses Accessibility to identify the site. It sends no page text, form val
 
 Guide explains assistant commands. You can still dictate in a text field, including the practice field, or lock dictation. Changing the app scope or disabling Ceramic stops recording.
 
-Ceramic tries the edit once. In web editors it temporarily puts the text on this Mac’s clipboard for Paste. After confirming the edit, it restores your previous clipboard unless you copied something else. If Ceramic can’t confirm the result, check the field first. When Ceramic says it copied the transcript, use Command + V only if the text is missing. If the recovery card appears, choose Copy text or Discard within three minutes. When available, Control + Shift + Command + C copies from that card.
+Ceramic tries the edit once. In web editors it temporarily puts the text on this Mac’s clipboard for Paste. After confirming the edit, it restores your previous clipboard unless you copied something else. If Ceramic can’t confirm the result, check the field first. When Ceramic says it copied the transcript, use Command + V only if the text is missing. If the recovery card appears, choose Copy text or Discard within three minutes. During a double-tap conversation, you can also say “copy text” or “discard text” and keep talking. When available, Control + Shift + Command + C copies from that card.
 
 In Dictation, automatic learning uses app names as hints and checks the same focused field for a single spelling correction for up to 15 seconds after a verified edit. It is on by default. You can turn it off, forget an entry or clear all 64 possible learned words. Custom spellings take priority. Automatic learning never edits your list of custom spellings.
 
@@ -71,6 +81,10 @@ Guide mode explains the shortcut. Ordinary dictation in a text field types the w
 Outside text fields, you can start another short command while Ceramic finishes the previous one. Up to five short local commands can wait in order. Press Escape twice to clear them. A review or a change to an editable field stops the queue.
 
 After finding a message, say “Read it to me.” After drafting a reply, say “Read that back” or “Change tomorrow to Friday.” Ceramic replaces a unique phrase in its own unsent draft and checks for external edits. Sending still needs separate approval.
+
+## Screen sharing
+
+The orb, captions, command box and review cards can appear in screenshots, recordings and screen shares. Check what is visible before sharing a display.
 
 ## Software updates
 

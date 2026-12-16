@@ -96,6 +96,25 @@ actor LocalSpeech {
         return Transcript(text: result.text.trimmed, confidence: result.confidence)
     }
 
+    /// The first phoneme in "end" can be heard as "and" after a long
+    /// silence. Repeat this tiny command with less surrounding silence.
+    /// The second pass can only end listening. It can never reinterpret
+    /// ordinary prose, confirm a review, or create a desktop action.
+    func checkSessionEnd(_ original: Transcript, in samples: [Float]) async throws -> Transcript {
+        guard original.confidence >= 0.6, Language.possibleSessionEnd(original.text), samples.count <= 64_000,
+              let first = samples.firstIndex(where: { abs($0) > 0.002 }),
+              let last = samples.lastIndex(where: { abs($0) > 0.002 }) else { return original }
+        let start = max(0, first - 32)
+        let end = min(samples.count, last + 3_200)
+        guard start > 0 || end < samples.count else { return original }
+        let check = try await transcribe(Array(samples[start..<end]), vocabulary: Vocabulary())
+        guard check.confidence >= 0.65, Language.explicitEnd(check.text),
+              check.text.utterance.folded.split(separator:" ").last == original.text.utterance.folded.split(separator:" ").last else {
+            return original
+        }
+        return check
+    }
+
     nonisolated static func samples(at url: URL) throws -> [Float] {
         try AudioConverter(resamplerQuality: .best).resampleAudioFile(url)
     }

@@ -23,6 +23,11 @@ struct Preferences: Codable, Equatable {
     var polish = true
     var punctuation = true
     var speak = true
+    var listenForAnswers: Bool?
+    var spokenAnswers: Bool {
+        get { listenForAnswers ?? true }
+        set { listenForAnswers = newValue }
+    }
     var voice = ""
     var externalControl = true
     var introduced = false
@@ -98,10 +103,16 @@ struct VoiceIO {
     var start: () throws -> AsyncStream<MicInput.Packet>
     var stop: () -> Void
     var insert: (FocusSnapshot, String) async throws -> FocusSnapshot.Result
+    var copyLocally: (String) -> Bool = { _ in false }
     static func live() -> Self {
         let mic = MicInput()
         return Self(focus: { .current(prepareElectron: true) }, protected: { FocusSnapshot.isProtectedNow() },
-                    start: { try mic.start() }, stop: { mic.stop() }, insert: { try await $0.insert($1, localDictation: true) })
+                    start: { try mic.start() }, stop: { mic.stop() }, insert: { try await $0.insert($1, localDictation: true) },
+                    copyLocally: { text in
+                        let board = NSPasteboard.general
+                        board.prepareForNewContents(with: .currentHostOnly)
+                        return board.setString(text, forType: .string)
+                    })
     }
     static var isolated: Self {
         Self(focus: { .init(kind: .unknown) }, protected: { true },

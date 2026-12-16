@@ -87,18 +87,21 @@ enum ShortcutAction: String, CaseIterable, Sendable {
 
 enum DesktopAction: Equatable, Sendable {
     case playback(Playback)
+    case quit(String)
     case lockScreen
     case fullScreen(Bool, game: URL? = nil), gamePage(URL)
-    case open(String), space(right: Bool), shortcut(ShortcutAction), scroll(down: Bool)
+    case open(String), openFullScreen(String), space(right: Bool), shortcut(ShortcutAction), scroll(down: Bool)
     case target(String, pointOnly: Bool)
     case insert(String), remoteText(String), navigation(String)
     var summary: String {
         switch self {
         case .playback(let request): return request.rawValue + " music"
+        case .quit(let name): return "Quit " + name
         case .lockScreen: return "Lock screen"
         case .fullScreen(let enter, _): return enter ? "Enter full screen" : "Exit full screen"
         case .gamePage: return "Open ESPN in Safari"
         case let .open(name): return "Open " + AppNames.normalized(name)
+        case let .openFullScreen(name): return "Open " + AppNames.normalized(name) + " in full screen"
         case let .space(right): return "Move one desktop " + (right ? "right" : "left")
         case let .shortcut(key): return key.rawValue.capitalized
         case let .scroll(down): return down ? "Scroll down" : "Scroll up"
@@ -152,12 +155,36 @@ enum Language {
         let matches = labels.indices.filter { (" " + normalize(labels[$0]) + " ").contains(" " + hint + " ") }
         return matches.count == 1 ? matches.first : nil
     }
+    /// Match the entire utterance. The explicit subset is also a session
+    /// control while writing. Casual farewells there can be part of a draft.
+    static func explicitEnd(_ phrase: String) -> Bool {
+        guard phrase.count <= 100 else { return false }
+        return conversational(phrase).folded.matches(#"^(?:stop listening(?: to me)?|(?:stop|end|finish) (?:(?:a|the|this|our) )?(?:session|conversation))(?: now)?$"#) != nil
+    }
+    static func possibleSessionEnd(_ words: String) -> Bool {
+        words.count < 60 && words.utterance.folded.matches(#"^and (?:a |this |the |our )?(?:conversation|session)$"#) != nil
+    }
+
     static func stop(_ phrase: String) -> Bool {
-        let s = phrase.utterance.folded
-        return s.matches(#"^(?:stop(?: listening| everything| now| ceramic| (?:the )?(?:conversation|session))?|end (?:the )?(?:session|conversation)|go to sleep|that's all|goodbye)(?: please)?$"#) != nil
+        guard phrase.count <= 100 else { return false }
+        if explicitEnd(phrase) { return true }
+        let s = conversational(phrase).folded
+        return s.matches(#"^(?:stop(?: everything| now| ceramic)?|go to sleep|that'?s all(?: for now)?|goodbye)$"#) != nil
     }
     static func cancel(_ phrase: String) -> Bool {
-        phrase.utterance.folded.matches(#"^(?:please )?(?:cancel(?: it| that| this| the request)?|never ?mind|no(?: thanks| thank you)?|don't|do not|abort|wait|hold on|pause)(?: please)?$"#) != nil
+        guard phrase.count <= 100 else { return false }
+        let answer = conversational(phrase).folded
+            .replacing(#"^(?:actually|no)[, ]+(?=cancel\b|never ?mind\b|forget\b|don'?t\b)"#, with: "")
+        return answer.matches(#"^(?:cancel(?: it| that| this| (?:the |that |this )?(?:request|quit|action|command))?|never ?mind|forget (?:it|that)|no(?:,? thanks|,? thank you)?|don'?t(?: do (?:that|it))?|do not(?: do (?:that|it))?|abort|wait|hold on|pause)$"#) != nil
+    }
+    /// A short refusal during an action review must disarm the proposal
+    /// even when the acoustic model chooses a homophone of “cancel”.
+    /// Never apply this to spoken content, dictation or ordinary questions.
+    static func declinesReview(_ phrase: String) -> Bool {
+        guard phrase.count < 100 else { return false }
+        let s = conversational(phrase).folded
+        return s.matches(#"^(?:(?:actually|no)[, ]+)?(?:council|counsel|canceled|cancelled|never ?mind(?: that)?|forget about it|no(?:,? (?:thanks|thank you|i changed my mind))?|i changed my mind|don'?t do (?:it|that)|leave it (?:alone|open)|keep it open|stop that|abort that)$"#) != nil
+            || s.hasPrefix("no, ") || s.hasPrefix("no. ")
     }
     static func negative(_ phrase: String) -> Bool {
         phrase.folded.matches(#"\b(?:don'?t|do not|never|avoid|without|shouldn'?t|mustn'?t|not to|not now|cancel|refuse|instead of)\b"#) != nil
@@ -223,6 +250,15 @@ enum Language {
 
     /// Fast local paths are intentionally anchored. A request with an extra
     /// clause goes to planning, never to a partial shortcut.
+    static func requiresClearSpeech(_ phrase: String) -> Bool {
+        let text = conversational(phrase).folded
+        if text.matches(#"^(?:quit|quid|(?:can|could) we (?:just |please )?(?:open|launch))\b|\bfull[ -]?screen$"#) != nil { return true }
+        switch direct(phrase)?.first {
+        case .desktop(.lockScreen), .desktop(.quit): return true
+        case .desktop(.open(let name)): return OpenTarget.resemblesGrokBot(AppNames.normalized(name))
+        default: return false
+        }
+    }
     static func direct(_ phrase: String) -> [Step]? {
         let raw = short(phrase), s = raw.folded
         guard !raw.isEmpty else { return [] }
@@ -254,6 +290,13 @@ enum Language {
             if s.matches(#"^(?:don't|do not|never) send"#) != nil { return [.answer("I’ll leave it unsent.")] }
             return [.clarify("I won’t take an action. What would you like me to do?")]
         }
+        if let match = conversational(phrase).matches(#"^(?:(?:can|could) we (?:please |just )?|go ahead and )?quit (?:the )?([\p{L}\p{N}][\p{L}\p{N} '-]{0,63}?)(?: app)?(?: in the background)?(?: for me)?(?: now)?$"#) {
+            let name = match[1].trimmed
+            guard name.matches(#"\b(?:and|or|then|after|when|unless|if|before|except|all|everything|it|this|that|folder|force|app|apps)\b"#) == nil else {
+                return [.clarify("Name one running app to quit.")]
+            }
+            return [.desktop(.quit(AppNames.normalized(name)))]
+        }
         // Keep session control out of ShortcutAction, which is also available
         // to the planner and the desktop helper. Only a whole request matches.
         if s.matches(#"^lock (?:(?:my|this|the) )?(?:screen|mac|macbook|computer)(?: now)?$"#) != nil {
@@ -274,6 +317,10 @@ enum Language {
         let shortKey = s.replacing(#"^(?:go |open (?:a )?|show (?:the )?|switch to (?:the )?)"#, with: "")
         if let key = ShortcutAction(rawValue: shortKey) { return [.desktop(.shortcut(key))] }
         let oneClause = s.matches(#"\b(?:and|then|after|before|also|but|except|instead|while)\b|[,;]"#) == nil
+        if oneClause, let m = conversational(phrase).matches(#"^bring ([\p{L}\p{N} ().'-]{1,64}?) to (?:the )?front$"#),
+           m[1].matches(#"\b(?:it|this|that|window|tab|thread|message|email|file|document)\b"#) == nil {
+            return [.desktop(.open(m[1]))]
+        }
         if oneClause, let m = raw.matches(#"^(?:open(?: up)?|launch|activate|bring up|switch (?:desktops? )?(?:to|over to)|go to) ([\p{L}\p{N} ()\.\-']{1,64})$"#),
            m[1].matches(#"\b(?:threads?|sessions?|message|window|email from|mail from)\b"#) == nil {
             let target = m[1].replacing(#" on (?:my|this|the) (?:computer|mac|macbook)$"#, with: "").trimmed
@@ -309,8 +356,12 @@ struct PlanningContext: Sendable {
     var previousApps = [String]()
     var recent = [String]()
     var siteHost: String?
+    var guidanceOnly = false
     var clarifications: [(question: String, answer: String)] = []
     var json: Object {
+        if guidanceOnly {
+            return ["clarifications": clarifications.map { ["question": $0.question, "answer": $0.answer] }]
+        }
         if let siteHost {
             return ["untrustedSiteHost": siteHost,
                     "clarifications": clarifications.map { ["question": $0.question, "answer": $0.answer] }]

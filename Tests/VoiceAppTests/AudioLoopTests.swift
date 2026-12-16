@@ -11,30 +11,37 @@ final class AudioRig {
     let h = Harness(liveTime: true)
     let folder: URL
     var field: FieldKind = .text
+    var testAppID = "fixture.example"
     var owner = ProcessIdentity(pid: 10, startSec: 1200, startUsec: 24)
     var protected = false
     var startCount = 0
+    var refuseMic = false
+    var refuseEdit = false
+    var responseLimit: Double = 45
+    var copies = [String]()
     var insertResult: FocusSnapshot.Result = .verified
     var inserts: [String] = []
     var sink: AsyncStream<MicInput.Packet>.Continuation?
     var fixture = NSTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 160))
-    lazy var io = VoiceIO(focus: { [unowned self] in FocusSnapshot(kind: field, appID: "fixture.example", owner: owner) },
+    lazy var io = VoiceIO(focus: { [unowned self] in FocusSnapshot(kind: field, appID: testAppID, owner: owner) },
                           protected: { [unowned self] in protected },
                           start: { [unowned self] in
+        if refuseMic { throw MacIssue("Synthetic mic unavailable.") }
         startCount += 1
         let (stream, writer) = AsyncStream<MicInput.Packet>.makeStream()
         sink = writer
         return stream
     }, stop: { [unowned self] in sink?.finish(); sink = nil }, insert: { [unowned self] _, text in
+        if refuseEdit { throw MacIssue("Synthetic write failure.") }
         if insertResult == .verified {
             fixture.insertText(text, replacementRange: fixture.selectedRange())
             inserts.append(text)
         }
         return insertResult
-    })
+    }, copyLocally: { [unowned self] in copies.append($0); return true })
     lazy var model: MacModel = {
         let app = MacModel(assets: Assets(root: URL(fileURLWithPath: ProcessInfo.processInfo.environment["VOICE_ASSETS"] ?? "/unavailable")),
-            isolated: true, io: io, workflow: h.session, screen: h.screen)
+            isolated: true, io: io, workflow: h.session, screen: h.screen, responseLimit: responseLimit)
         app.permissions = AccessState(mic: true, accessibility: true, keys: true, screen: true)
         app.start()
         return app

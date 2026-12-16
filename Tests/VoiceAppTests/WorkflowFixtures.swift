@@ -49,6 +49,8 @@ final class SyntheticDesktop: DesktopService {
         let review: Review?
         if case .target(_, false) = action, !policy.guide && clicksNeedReview {
             review = Review(kind: .click, title: "Click once?", details: action.summary)
+        } else if case .quit = action, !policy.guide {
+            review = Review(kind: .quit, title: "Quit?", details: action.summary)
         } else if case .remoteText(let text) = action {
             review = Review(kind: .insert, title: "Type remotely?", details: text)
         } else { review = nil }

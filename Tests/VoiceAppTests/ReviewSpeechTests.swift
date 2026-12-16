@@ -32,7 +32,7 @@ struct ReviewSpeechTests {
         func accepts(_ approval: Approval, _ decoded: [LocalSpeech.Transcript]) -> Bool {
             decoded.contains { approval.accepts($0.text, began: 110, now: 112, confidence: $0.confidence) }
         }
-        let actions: [Review.Kind] = [.send, .launch, .share]
+        let actions: [Review.Kind] = [.quit, .send, .launch, .share]
         for kind in actions {
             let review = Review(kind: kind, title: "Fixture", details: "Synthetic only")
             let choices = (21...99).map { Approval(review, now: 100, number: $0) }
@@ -63,6 +63,18 @@ struct ReviewSpeechTests {
             }
         }
         print("Review speech · \(negatives.count * 3) negative recordings checked")
+        let quit = Approval(.init(kind: .quit, title: "Quit Safari?", details: ""), now: 100, number: 84)
+        let decline = ["No", "Cancel", "Cancel that", "Cancel the quit", "Don't quit Safari",
+                       "Don't confirm quit 84", "No, confirm quit 84", "Confirm quit 84, no, cancel.",
+                       "Confirm quit 84 and open Notes.", "Confirm quit", "Confirm", "Yes", "Never mind",
+                       "Do not confirm quit 84", "Confirm click 84", "Confirm quit 48", quit.spokenChallenge]
+        for voice in ["Samantha", "Daniel", "Karen"] {
+            for phrase in decline {
+                let decoded = try await decode(phrase, voice: voice)
+                #expect(!accepts(quit, decoded), "False quit approval \(voice) \(phrase) \(decoded.map(\.text))")
+            }
+        }
+        print("Quit review · \(decline.count * 3) negative recordings checked")
         #expect(!rig.model.capturing && rig.startCount == 0 && rig.h.mail.sends.isEmpty)
     }
 }

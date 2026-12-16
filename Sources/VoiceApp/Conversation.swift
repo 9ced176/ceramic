@@ -78,7 +78,15 @@ final class Conversation {
     private var expectedPoint: CGPoint?
     private let activeSite: (Scope) -> ActiveSite?
     var observeScreen: ((String, ControlPolicy) async throws -> ScreenContext)?
+    private struct Guidance {
+        let original: String
+        let issued: Double
+        let deadline: Double
+        var prompt: String?
+    }
     private enum Question {
+        case guidance(Guidance)
+        case launchRetry(issued: Double, valid: @MainActor () -> Bool)
         case screen(ScreenContext, Double)
         case locate(DesktopProposal, Double)
         case siteConsent(Advice)
@@ -119,7 +127,17 @@ final class Conversation {
     private var recentCodes = [Int]()
     private(set) var possibleEffect: String?
     var onProgress: (String) -> Void = { _ in }
-    var waiting: Bool { pending != nil || question != nil }
+    var waiting: Bool { pending != nil || question != nil || memory.awaitingRecipient }
+    var responseDeadline: Double? {
+        if let approval { return approval.deadline }
+        switch question {
+        case .screen(_, let deadline), .locate(_, let deadline): return deadline
+        case .guidance(let help): return help.deadline
+        case .launchRetry(let issued, _): return issued + 45
+        case .siteConsent(let advice), .siteDetail(let advice): return advice.deadline
+        default: return nil
+        }
+    }
 
     init(planner: PlanningService, desktop: DesktopService, mail: MailService, t3: ThreadService,
          ledger: Receipts, now: @escaping () -> Double = { Timebase.now },
@@ -175,7 +193,8 @@ final class Conversation {
         return .failure((error as? MacIssue)?.message ?? "I couldn’t verify that request. Check the app before retrying.")
     }
 
-    func hear(_ phrase: String, policy current: ControlPolicy, voiceBegan: Double? = nil, confidence: Float = 1) async -> Feedback {
+    func hear(_ phrase: String, policy current: ControlPolicy, voiceBegan: Double? = nil, confidence: Float = 1,
+              limited: Bool = false, answering: Bool = false) async -> Feedback {
         let raw = phrase.trimmed
         guard !raw.isEmpty else { return .ask("I didn’t catch that.") }
         if Language.stop(raw) {
@@ -184,9 +203,66 @@ final class Conversation {
         }
         if Language.cancel(raw) { interrupt(); return .message("Cancelled.") }
         let timestamp = now()
+        if case let .launchRetry(issued, valid) = question {
+            // Consume this question before suspension. No answer in this
+            // window can reach planning, the clipboard or another review.
+            interrupt()
+            guard timestamp < issued + 45, let began = voiceBegan, began >= issued, began <= timestamp,
+                  confidence >= 0.70, current == policy, !current.guide, valid(), raw == raw.displaySafe,
+                  Language.short(raw).matches(#"^open [\p{L}\p{N}][\p{L}\p{N} '-]{0,48}$"#) != nil,
+                  case .open(let name) = Desktop.limitedCommand(raw),
+                  let (target, bundle) = try? Desktop.target(name), case .app = target,
+                  !FocusSnapshot.terminals.contains(bundle), !FocusSnapshot.restrictedOwner(bundle),
+                  policy.scope.permits(bundle), (try? policy.requireIntegration(for: bundle)) != nil else {
+                return .message("I couldn’t verify the app. Nothing opened.")
+            }
+            let token = version
+            do {
+                let proposal = try await desktop.prepare(.open(name), policy: policy)
+                try check(token)
+                guard proposal.review == nil, proposal.locateAfterConsent == nil, valid(), now() < issued + 45,
+                      let (app, id) = try? Desktop.target(name), app == target, id == bundle else {
+                    return .message("The target changed. Nothing opened.")
+                }
+                let result = try await proposal.perform()
+                try check(token)
+                return result.verified ? .message(result.text) : .unverified(result.text)
+            } catch { return fail(error, version: token) }
+        }
         if current != policy || timestamp - lastTurn > 900 { interrupt(clear: true) }
         policy = current
         lastTurn = timestamp
+        if answering {
+            guard waiting, let voiceBegan, voiceBegan <= timestamp, confidence >= 0.6 else {
+                interrupt()
+                return .message("That question is no longer active.")
+            }
+            if memory.awaitingRecipient && pending == nil && question == nil {
+                guard let letter = memory.letter, letter.contents.recipientChoice(Language.conversational(raw)) != nil else {
+                    return .ask("To is still blank. Say “use” and the full name or address, or “cancel”.")
+                }
+            }
+        }
+        if limited {
+            guard !waiting, voiceBegan != nil, let route = HeldRequest.match(raw, confidence: confidence) else {
+                return .failure("I couldn’t verify that command.")
+            }
+            switch route {
+            case .local: break
+            case .screen:
+                guard let observeScreen else { return .failure("Screen context is unavailable.") }
+                version &+= 1
+                let token = version
+                do { return try await inspect(raw, observeScreen, token: token) }
+                catch { return fail(error, version: token) }
+            case .guidance:
+                guard policy.planner else { return .message("Turn on ChatGPT planning in Settings for help with that request.") }
+                let help = Guidance(original: raw, issued: timestamp, deadline: timestamp + 45)
+                return ask(.guidance(help), "Ask ChatGPT for help?",
+                           "Say “ask ChatGPT” to share just your request and one answer.",
+                           voice: "Share this request and one follow-up answer? Say ask ChatGPT, or cancel.")
+            }
+        }
         if let approval {
             guard approval.deadline > timestamp else { interrupt(); return .message("That review expired.") }
             if let pending, approval.voiceAllowed, confidence >= 0.6,
@@ -204,7 +280,7 @@ final class Conversation {
                 do { return try await advance(token) }
                 catch { return fail(error, version: token) }
             }
-            if Language.negative(raw) || raw.utterance.folded.hasPrefix("no ") {
+            if Language.negative(raw) || Language.declinesReview(raw) || raw.utterance.folded.hasPrefix("no ") {
                 interrupt()
                 return .message("Cancelled.")
             }
@@ -219,11 +295,15 @@ final class Conversation {
             }
             return await approve(approval.id, policy: current)
         }
-        if raw.folded.hasPrefix("confirm ") || ["yes", "go ahead", "do it", "approve"].contains(raw.utterance.folded) {
+        if raw.folded.hasPrefix("confirm ") || ["confirm", "yes", "go ahead", "do it", "approve"].contains(raw.utterance.folded) {
+            if waiting {
+                interrupt()
+                return .message("I didn’t get a specific answer. Nothing approved.")
+            }
             return .message("There’s nothing waiting for approval.")
         }
         guard raw.count <= 8000, raw == raw.displaySafe, confidence >= 0.38,
-              confidence >= 0.6 || Language.direct(raw) != [.desktop(.lockScreen)] else {
+              confidence >= 0.6 || (!Language.requiresClearSpeech(raw) && !SpokenRequest.isAlternateCommand(raw)) else {
             CommandEvent.rejectedInput.record()
             return .ask("Please repeat that request.")
         }
@@ -235,7 +315,15 @@ final class Conversation {
             expectedPoint = nil
             let previous = followUp
             followUp = nil
-            if question != nil, NewMessage.recognizes(Language.conversational(raw)) {
+            if case .guidance(let help) = question {
+                question = nil
+                guard policy.planner, confidence >= 0.7, timestamp < help.deadline,
+                      let voiceBegan, voiceBegan >= help.issued, voiceBegan <= timestamp else {
+                    return .message("No new information shared.")
+                }
+                return try await guidance(help, answer: raw, token: token)
+            }
+            if !answering, question != nil, NewMessage.recognizes(Language.conversational(raw)) {
                 // A new draft must never become context for a prior cloud question.
                 question = nil
                 todo = []
@@ -253,8 +341,17 @@ final class Conversation {
                     interrupt()
                     return .message("I didn’t hear clear consent. No image shared.")
                 }
+                if answering, case .rephrase = question {
+                    // A short answer window is not a new command session. In
+                    // particular, replying to a cloud question cannot lock,
+                    // type, quit, send or grant a desktop capability.
+                    if !HeldRequest.canShareAnswer(raw) {
+                        interrupt()
+                        return .message("I cancelled that question. Give a new command when you’re ready.")
+                    }
+                }
                 self.question = nil
-                return try await answer(question, words: raw, token: token)
+                return try await answer(question, words: raw, token: token, bounded: answering)
             }
             desktop.highlight(nil)
             request = raw
@@ -311,13 +408,17 @@ final class Conversation {
                 CommandEvent.localRoute.record()
                 memory.requestedGamePage = (page, timestamp)
                 todo = [.desktop(.gamePage(page))]
-            } else if let (game, opened) = requestedPage, timestamp - opened < 120,
-                      command.folded.matches(#"^make (?:that|it) full[ -]?screen$"#) != nil {
+            } else if let (game, opened) = requestedPage,
+                      let follow = SpokenRequest(raw), follow.refersToPriorWindow,
+                      case .fullScreen(let enter, _) = follow.simpleAction {
+                guard (0..<120).contains(timestamp - opened) else {
+                    return .ask("That page request expired. Which window should I use?")
+                }
                 guard confidence >= 0.6 else {
                     memory.requestedGamePage = requestedPage
                     return .ask("Please repeat the full-screen request.")
                 }
-                todo = [.desktop(.fullScreen(true, game: game))]
+                todo = [.desktop(.fullScreen(enter, game: game))]
             } else if ["pause it", "pause that", "resume it", "resume that"].contains(command.folded) {
                 let resume = command.folded.hasPrefix("resume")
                 let certain = music.map { (0...180).contains(timestamp - $0) } == true
@@ -344,6 +445,9 @@ final class Conversation {
                     todo = [.desktop(.target(mark.label, pointOnly: false))]
                 } else { todo = fast }
             } else {
+                guard !limited && !answering else {
+                    return .message("I couldn’t verify that command. Nothing was run.")
+                }
                 if !policy.planner, let observeScreen, ScreenContext.contextual(raw) {
                     return try await inspect(raw, observeScreen, token: token)
                 }
@@ -376,11 +480,21 @@ final class Conversation {
             let response = try await advance(token)
             // Only refer back to requests. Never put email bodies or dictated text
             // into a subsequent planning turn.
-            if version == token, !todoContainsLiteral, !Language.short(raw).folded.hasPrefix("type "), !Language.short(raw).folded.hasPrefix("insert ") {
+            if version == token, !limited, !answering, !todoContainsLiteral, !Language.short(raw).folded.hasPrefix("type "), !Language.short(raw).folded.hasPrefix("insert ") {
                 memory.recent = Array((memory.recent + [raw.abbreviated(220)]).suffix(3))
             }
             return response
         } catch { return fail(error, version: token) }
+    }
+
+    func requestLaunchRetry(policy current: ControlPolicy, valid: @escaping @MainActor () -> Bool) -> Feedback {
+        guard !waiting, !current.guide, valid() else { return .message("Nothing opened.") }
+        interrupt(clear: current != policy || now() - lastTurn > 900)
+        policy = current
+        lastTurn = now()
+        return ask(.launchRetry(issued: lastTurn, valid: valid), "Which app should I open?",
+                   "Say “open” and just the app name, or “cancel”.",
+                   voice: "Please say open and just the app name, or cancel.")
     }
 
     // Preserve the same review, policy and deadline for a shortcut requested
@@ -504,6 +618,31 @@ final class Conversation {
         }
     }
 
+    // A narrow, opt-in path from an unrecognized control. Never pass app,
+    // project, mail, domain or screen history, and never execute the output.
+    private func guidance(_ help: Guidance, answer: String, token: UInt64) async throws -> Feedback {
+        var context = PlanningContext(guidanceOnly: true)
+        if let prompt = help.prompt {
+            guard HeldRequest.canShareAnswer(answer) else { return .message("I kept that answer on this Mac.") }
+            context.clarifications = [(prompt, answer)]
+        } else if !["ask chatgpt", "ask chat gpt", "ask chat g p t"].contains(answer.utterance.folded) {
+            return .message("Nothing shared.")
+        }
+        CommandEvent.plannerRoute.record()
+        onProgress("Asking ChatGPT…")
+        let steps = try await planner.resolve(help.original, context: context)
+        try check(token)
+        guard steps.count == 1, let step = steps.first else { return .message("I couldn’t get a safe explanation. Nothing was run.") }
+        switch step {
+        case .answer(let response): return .message(response)
+        case .clarify(let prompt) where help.prompt == nil && now() < help.deadline && HeldRequest.canAsk(prompt):
+            let next = Guidance(original: help.original, issued: now(), deadline: help.deadline, prompt: prompt)
+            return ask(.guidance(next), prompt, "Your answer will go to ChatGPT. Say “cancel” to stop.",
+                       voice: "ChatGPT asks, " + prompt + " Answer, or say cancel.")
+        default: return .message("I couldn’t get a safe explanation. Nothing was run.")
+        }
+    }
+
     private func inspect(_ words: String, _ observe: (String, ControlPolicy) async throws -> ScreenContext,
                          token: UInt64) async throws -> Feedback {
         onProgress("Reading the screen locally…")
@@ -542,9 +681,11 @@ final class Conversation {
         }
     }
 
-    private func answer(_ question: Question, words: String, token: UInt64) async throws -> Feedback {
+    private func answer(_ question: Question, words: String, token: UInt64, bounded: Bool) async throws -> Feedback {
         let number = Language.answerNumber(words)
         switch question {
+        case .launchRetry: return .message("Nothing opened.")
+        case .guidance: return .message("Nothing shared.")
         case .locate(let proposal, let deadline):
             guard words.utterance.folded == "share screenshot", policy.planner, policy.cloudVision,
                   now() < deadline, let locate = proposal.locateAfterConsent else {
@@ -628,6 +769,18 @@ final class Conversation {
                 CommandEvent.followUpPlan.record()
                 let steps = try await planner.resolve(previous, context: context)
                 try check(token)
+                if bounded {
+                    guard steps.count == 1, let step = steps.first else { throw MacIssue("Please give a new command.") }
+                    switch step {
+                    case .answer, .clarify: break
+                    case .desktop(.open(let name)):
+                        guard AppNames.normalized(words).folded == AppNames.normalized(name).folded,
+                              let (target, _) = try? Desktop.target(name), case .app = target else {
+                            throw MacIssue("Please name the app to open in a new command.")
+                        }
+                    default: throw MacIssue("Please give that action as a new command.")
+                    }
+                }
                 if case let .clarify(next) = steps.first {
                     guard context.clarifications.count < 2,
                           next.utterance.folded != prompt.utterance.folded else {
@@ -779,7 +932,7 @@ final class Conversation {
                 feedback = .message(result.text)
                 if !policy.guide {
                     switch action {
-                    case .open, .fullScreen, .gamePage, .playback: feedback.speechDelay = 1.4
+                    case .open, .openFullScreen, .fullScreen, .gamePage, .playback: feedback.speechDelay = 1.4
                     default: break
                     }
                 }

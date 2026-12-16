@@ -14,12 +14,17 @@ enum DoubleTapIntent: String {
         guard confidence >= 0.6, !words.isEmpty else { return .ambiguous }
         let request = Language.conversational(text)
         if GameQuery.parse(request, previous: nil) != nil || NewMessage.recognizes(request) { return .command }
-        if words.matches(#"^(?:hi|hey|hello|dear|good morning|good afternoon|thanks|thank you)\b"#) != nil {
+        if !words.hasPrefix("hey ceramic ") && !words.hasPrefix("hey ceramic, "),
+           words.matches(#"^(?:hi|hey|hello|dear|good morning|good afternoon|thanks|thank you)\b"#) != nil {
             return .dictation
         }
         if words.matches(#"^(?:send me|send this|forward this|delete|remove|approve|pay|buy|publish|submit|tell me when|let me know|call me)\b"#) != nil {
             return .ambiguous
         }
+        // A request addressed to another person is a common start to a message.
+        // Resolve it locally in a writable field before starting an action.
+        if field == .text, words.matches(#"^(?:i (?:want|need) you to |i(?:['’]d| would) like you to |(?:can|could|would) we |(?:do you )?mind )"#) != nil,
+           SpokenRequest.isAlternateCommand(text) { return .ambiguous }
         let direct = Desktop.directSteps(text, spoken: true)
         // “Open enrollment” and “open the package” are not evidence that
         // the speaker wants the Mac to do something. Check only local targets.
@@ -49,6 +54,23 @@ enum DoubleTapIntent: String {
         return .ambiguous
     }
 
+    /// Offer one focused repair instead of making the user choose a mode
+    /// for an unrecognized app. Never infer a name from the original audio.
+    @MainActor static func launchRequest(_ words: String, confidence: Float,
+                                         focus: FocusSnapshot?) -> String? {
+        guard confidence >= 0.7, let focus, [.other, .unknown].contains(focus.kind),
+              focus.owner != nil, let id = focus.appID, !FocusSnapshot.terminals.contains(id),
+              !FocusSnapshot.restrictedOwner(id), words == words.displaySafe,
+              !Language.negative(words),
+              Language.short(words).matches(#"^(?:open(?: up)?|launch|bring up) [\p{L}\p{N}][\p{L}\p{N} '()-]{0,54}$"#) != nil,
+              let steps = Desktop.directSteps(words, spoken: true), steps.count == 1,
+              case .desktop(.open(let name)) = steps[0],
+              name.split(separator: " ").count <= 4,
+              name.matches(#"\b(?:and|or|if|when|then|before|after|instead|enrollment|door|package|send|type|share|quit|confirm|lock)\b"#) == nil
+        else { return nil }
+        return name
+    }
+
     static func predict(_ text: String, field: FieldKind) async -> Self? {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *), SystemLanguageModel.default.availability == .available {
@@ -73,7 +95,7 @@ enum DoubleTapIntent: String {
 @MainActor struct DoubleTapSession {
     enum State {
         case choosing, commands
-        case asking(LocalSpeech.Transcript, Double, Double)
+        case asking(LocalSpeech.Transcript, Double, Double, retryLaunch: Bool)
         case writing
     }
     var state: State = .commands
@@ -82,6 +104,7 @@ enum DoubleTapIntent: String {
     var label: String {
         switch state {
         case .choosing: return "Listening · Speak a command or dictate"
+        case .asking(_, _, _, true): return "Say “open” and the app name, or “cancel”"
         case .asking: return "Say “dictation” or “command”"
         case .writing: return "Dictating · Say “finish dictation”"
         case .commands: return "Listening · Say “stop”"

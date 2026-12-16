@@ -66,13 +66,38 @@ enum OrbLayout {
 
 enum OpenTarget: Equatable {
     case folder(String), app(path: String)
+    private static func appRoots(_ home: String) -> [String] {
+        ["/Applications", "/System/Applications", "/System/Applications/Utilities", home + "/Applications"]
+    }
+
+    static func resemblesGrokBot(_ heard: String) -> Bool {
+        heard.folded.matches(#"^(?:(?:grok|grock|groc|grog|grot|grag|rock)[ -]?bot|groc[ -]?(?:dot|got))(?: app)?$"#) != nil
+    }
+
+    /// Limit speech repairs to one verified local bundle. Never convert an exact
+    /// app name (even a duplicate or broken app) into a different launch.
+    static func spokenGrokBot(_ heard: String, home: String, list: (String) -> [String],
+                              identifier: (String) -> String?) -> Bool {
+        guard resemblesGrokBot(heard), heard.folded != "grok bot" else { return false }
+        let names = Set([heard.folded, heard.folded.replacing(#" app$"#, with: "")])
+        var matches = [String]()
+        for root in appRoots(home) {
+            for file in list(root) where file.folded.hasSuffix(".app") {
+                let name = String(file.folded.dropLast(4))
+                if names.contains(name), name != "grok bot" { return false }
+                if name == "grok bot" { matches.append(root + "/" + file) }
+            }
+        }
+        return matches.count == 1 && identifier(matches[0]) == "com.anysphere.sand"
+    }
+
     static func resolve(_ name: String, home: String, isFolder: (String) -> Bool, list: (String) -> [String]) -> Self? {
         guard !name.contains("/"), !name.contains(":"), !name.hasPrefix(".") else { return nil }
         for folder in ["Desktop","Downloads","Documents","Pictures","Movies","Music","Applications"] where folder.folded == name.folded {
             let path = folder == "Applications" ? "/Applications" : home + "/" + folder
             return isFolder(path) ? .folder(path) : nil
         }
-        let matches = ["/Applications","/System/Applications","/System/Applications/Utilities",home + "/Applications"].flatMap { base in
+        let matches = appRoots(home).flatMap { base in
             list(base).filter { $0.folded == name.folded + ".app" }.map { base + "/" + $0 }
         }
         guard matches.count == 1, isFolder(matches[0]) else { return nil }
