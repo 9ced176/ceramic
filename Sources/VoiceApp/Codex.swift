@@ -78,7 +78,7 @@ final class CodexSession: MailConnection {
         for server in servers {
             let name = server.string("name")
             if role == .mail, name == "codex_apps" { continue }
-            guard name.matches("^[A-Za-z0-9_-]+$") != nil else { throw MacIssue("Cannot isolate one of the Codex integrations.") }
+            guard name.matches(#"^[A-Za-z0-9_-]+\z"#) != nil else { throw MacIssue("Cannot isolate one of the Codex integrations.") }
             flags += ["-c", "mcp_servers.\(name).enabled=false"]
             names.insert(name)
         }

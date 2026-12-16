@@ -294,7 +294,7 @@ final class Desktop: DesktopService {
         if case .gamePage(let url) = action {
             gameWindow = nil
             try policy.scope.require("com.apple.Safari")
-            guard url.absoluteString.matches(#"^https://www\.espn\.com/nba/(?:boxscore|game)/_/gameId/[0-9]{5,15}$"#) != nil,
+            guard url.absoluteString.matches(#"^https://www\.espn\.com/nba/(?:boxscore|game)/_/gameId/[0-9]{5,15}\z"#) != nil,
                   let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") else {
                 throw MacIssue("I can’t open that game in Safari.")
             }

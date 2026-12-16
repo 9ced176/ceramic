@@ -183,6 +183,10 @@ private final class SyntheticConnector: MailConnection {
             ["from": "other@example.com"], ["cc": ["copy@example.com"]], ["bcc": ["blind@example.com"]],
             ["attachments": [["name": "new.png"]]], ["acting_email": "other@example.com"], ["body": "<div>Changed</div>"],
             ["body": "<img src=\"https://invalid.example/\">"], ["body": "<a href=\"https://invalid.example/\">Text</a>"],
+            ["body": "<div style=\"background-image:url(https://invalid.example/p)\">Tuesday is good.</div>"],
+            ["body": "<svg><image href=\"https://invalid.example/\"/></svg>"],
+            ["body": "<link rel=\"stylesheet\" href=\"https://invalid.example/\">Tuesday is good."],
+            ["body": "<div onmouseover=\"alert(1)\">Tuesday is good.</div>"],
             ["scheduled_for": "tomorrow"], ["in_reply_to_message_id": "different"], ["quoted_content": "new history"],
             ["updated_at": "changed"], ["action": "forward"], ["draft_id": "different"], ["thread_id": "different"]]
         for edit in edits {

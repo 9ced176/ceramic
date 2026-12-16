@@ -171,8 +171,10 @@ enum Sight {
             throw MacIssue("The app window is on a different desktop.")
         }
         if wholeDisplay {
-            let myApps = content.applications.filter { $0.processID == getpid() }
-            filter = SCContentFilter(display: display, excludingApplications: myApps, exceptingWindows: [])
+            let excluded = content.applications.filter {
+                Self.excludedFromWholeDisplay(pid: $0.processID, bundleID: $0.bundleIdentifier)
+            }
+            filter = SCContentFilter(display: display, excludingApplications: excluded, exceptingWindows: [])
             target = Displays.geometry(for: display.displayID)
         } else {
             filter = SCContentFilter(desktopIndependentWindow: window)
@@ -195,6 +197,10 @@ enum Sight {
         let mapping = Mapping(shotW: image.width, shotH: image.height, display: target)
         return .init(image: image, mapping: mapping, windowID: window.windowID,
                      process: identity, windowBounds: window.frame, wholeDisplay: wholeDisplay)
+    }
+
+    static func excludedFromWholeDisplay(pid: pid_t, bundleID: String?, selfPID: pid_t = getpid()) -> Bool {
+        pid == selfPID || bundleID.map(FocusSnapshot.restrictedOwner) == true
     }
 
     static func guardTarget(_ app: NSRunningApplication, _ id: ProcessIdentity) throws {

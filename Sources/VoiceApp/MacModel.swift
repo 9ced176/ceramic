@@ -815,10 +815,12 @@ final class MacModel: ObservableObject {
                 return
             }
             if automatic && !focus.stillNonText(current) {
-                cancelTurn()
                 CommandEvent.focusChanged.record()
-                if current.kind != .protected {
+                if current.kind == .protected {
+                    stop(clear: true)
+                    return
                 }
+                cancelTurn()
                 show(.failure("Focus changed. I discarded the command."))
                 return
             }
@@ -1238,6 +1240,7 @@ final class MacModel: ObservableObject {
             if deadline > now {
                 answerUntil = deadline
                 begin(.doubleTap, answering: true)
+                if !conversation.waiting { return }
             } else {
                 cancelTurn()
                 show(.message("That question expired."))

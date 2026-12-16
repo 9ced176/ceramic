@@ -122,4 +122,41 @@ extension ScreenContextTests {
         #expect(try await h.confirm().kind == .failure)
         #expect(h.screen.ran.isEmpty)
     }
+
+    @Test func wholeDisplayExcludesSelfAndRestrictedOwners() {
+        let me: pid_t = 4242
+        #expect(Sight.excludedFromWholeDisplay(pid: me, bundleID: "com.apple.Safari", selfPID: me))
+        for bundle in ["com.1password.1password", "com.apple.passwords", "com.apple.keychainaccess",
+                       "com.bitwarden.desktop", "com.apple.securityagent", "com.apple.coreauthui",
+                       "com.apple.authorizationhost", "com.apple.loginwindow"] {
+            #expect(Sight.excludedFromWholeDisplay(pid: 99, bundleID: bundle, selfPID: me), "\(bundle)")
+        }
+        #expect(!Sight.excludedFromWholeDisplay(pid: 99, bundleID: "com.apple.Safari", selfPID: me))
+        #expect(!Sight.excludedFromWholeDisplay(pid: 99, bundleID: nil, selfPID: me))
+    }
+
+    @Test func protectedFocusSuppressesSpokenAnswerPrompt() async throws {
+        let h = Harness(liveTime: true)
+        let io = VoiceIO(focus: { FocusSnapshot(kind: .protected) }, protected: { false },
+                         start: { throw MacIssue("should not open mic") }, stop: {},
+                         insert: { _, _ in .verified }, copyLocally: { _ in false })
+        let model = MacModel(assets: Assets(root: URL(fileURLWithPath: "/unavailable")),
+                             isolated: true, io: io, workflow: h.session, screen: h.screen)
+        model.permissions = AccessState(mic: true, accessibility: true, keys: true, screen: true)
+        defer { model.shutdown() }
+        model.submit("Quit Safari", began: Timebase.now, confidence: 0.95, spoken: true, limited: true)
+        let until = Timebase.now + 4
+        while model.busy, Timebase.now < until { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!model.busy && !model.conversation.waiting && model.feedback == nil && model.approval == nil)
+    }
+
+    @Test func trailingNewlineRejectedInValidators() {
+        #expect(NewMessage.validAddress("alice@example.com"))
+        #expect(!NewMessage.validAddress("alice@example.com\n"))
+        let good = GameSchedule.Game(id: "401585000", date: Date(), rival: "Celtics", city: "Boston",
+                                     home: true, state: "pre", points: nil, opponentPoints: nil, timeKnown: true)
+        let bad = GameSchedule.Game(id: "401585000\n", date: Date(), rival: "Celtics", city: "Boston",
+                                    home: true, state: "pre", points: nil, opponentPoints: nil, timeKnown: true)
+        #expect(good.page != nil && bad.page == nil)
+    }
 }
