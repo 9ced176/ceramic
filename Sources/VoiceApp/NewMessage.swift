@@ -21,7 +21,7 @@ struct NewMessage: Equatable {
     static func validAddress(_ address: String) -> Bool {
         !address.hasPrefix(".") && !address.contains("..") && !address.contains(".@") &&
             address.utf8.count < 255 &&
-            address.matches(#"^[A-Z0-9._%+\-]+@(?:[A-Z0-9](?:[A-Z0-9\-]*[A-Z0-9])?\.)+[A-Z]{2,}$"#) != nil
+            address.matches(#"^[A-Z0-9._%+\-]+@(?:[A-Z0-9](?:[A-Z0-9\-]*[A-Z0-9])?\.)+[A-Z]{2,}\z"#) != nil
     }
 
     func recipientChoice(_ phrase: String) -> Recipient? {

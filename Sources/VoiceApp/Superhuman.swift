@@ -188,6 +188,10 @@ enum Mailbox {
             .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
             .replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&amp;", with: "&").trimmed
     }
+    private static func safeHTML(_ html: String) -> Bool {
+        html.matches(#"<(?:img|script|iframe|style|object|video|audio|a|svg|link|embed|form|meta|base|source|track|picture|math)\b"#) == nil &&
+            html.matches(#"<[^>]*\b(?:style|src|srcset|href|xlink:href|action|formaction|poster|background|on[a-z]+)\s*="#) == nil
+    }
     private static func emptyList(_ object: Object, _ key: String) -> Bool {
         object[key] == nil || object[key] is NSNull || (object[key] as? [Any])?.isEmpty == true
     }
@@ -207,7 +211,7 @@ enum Mailbox {
               emptyList(draft, "cc"), emptyList(draft, "bcc"), emptyList(draft, "attachments"),
               draft.string("scheduled_for").isEmpty, draft["is_auto_draft"] as? Bool != true,
               !body.isEmpty, body == body.displaySafe, subject == subject.displaySafe,
-              draft.string("body").matches(#"<(?:img|script|iframe|style|object|video|audio|a)\b"#) == nil
+              Self.safeHTML(draft.string("body"))
         else { throw MacIssue("Check the draft in Superhuman. I couldn’t verify its sender, recipients or contents.") }
         let fingerprint = Data(SHA256.hash(data: try draft.json()))
         return DraftProof(id: id, thread: thread, account: account, sender: draft.string("from"), recipient: to[0],

@@ -64,7 +64,7 @@ struct GameSchedule: Sendable {
         let timeKnown: Bool
         var final: Bool { state == "post" && points != nil && opponentPoints != nil }
         var page: URL? {
-            guard id.matches(#"^[0-9]{5,15}$"#) != nil else { return nil }
+            guard id.matches(#"^[0-9]{5,15}\z"#) != nil else { return nil }
             return URL(string: "https://www.espn.com/nba/\(final ? "boxscore" : "game")/_/gameId/\(id)")
         }
     }
@@ -104,7 +104,7 @@ struct GameSchedule: Sendable {
         var games = [Game]()
         for event in events {
             guard let match = event.rows("competitions").first, let start = date(event.string("date")),
-                  event.string("id").matches(#"^[0-9]{5,15}$"#) != nil else { throw unavailable }
+                  event.string("id").matches(#"^[0-9]{5,15}\z"#) != nil else { throw unavailable }
             let teams = match.rows("competitors")
             guard teams.count == 2, let ours = teams.first(where: { $0.object("team").string("id") == String(club.id) }),
                   let other = teams.first(where: { $0.object("team").string("id") != String(club.id) })
@@ -248,7 +248,7 @@ enum GamePage {
     static func matches(expected: URL, actual: URL?) -> Bool {
         guard let actual, actual.scheme == "https", actual.host == "www.espn.com",
               actual.user == nil, actual.password == nil, actual.port == nil,
-              expected.absoluteString.matches(#"^https://www\.espn\.com/nba/(?:boxscore|game)/_/gameId/[0-9]{5,15}$"#) != nil
+              expected.absoluteString.matches(#"^https://www\.espn\.com/nba/(?:boxscore|game)/_/gameId/[0-9]{5,15}\z"#) != nil
         else { return false }
         return actual.pathComponents == expected.pathComponents
     }
