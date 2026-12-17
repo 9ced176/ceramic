@@ -515,7 +515,7 @@ final class Desktop: DesktopService {
         var method = "Dexter"
         if policy.dexter && dexter.assets.hasDexter {
             do {
-                point = try await dexter.locate("Click the \(label).", jpeg: frame.jpeg(), width: frame.width, height: frame.height)
+                point = try await dexter.locate(label: label, in: frame)
             } catch {
                 try Task.checkCancellation()
                 if labels.isEmpty && (!policy.cloudVision || !policy.planner) { throw error }

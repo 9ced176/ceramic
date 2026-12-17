@@ -64,6 +64,9 @@ final class Dexter: @unchecked Sendable {
             }
         }
     }
+    func locate(label: String, in frame: VisualFrame) async throws -> CGPoint? {
+        try await locate("Click the \(label).", jpeg: frame.jpeg(), width: frame.width, height: frame.height)
+    }
     func locate(_ prompt: String, jpeg: Data, width: Int, height: Int) async throws -> CGPoint? {
         guard (1...512).contains(prompt.count), !jpeg.isEmpty, jpeg.count < 11_000_000,
               width > 1, height > 1 else { throw MacIssue("Invalid image or pointer instruction.") }

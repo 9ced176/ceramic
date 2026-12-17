@@ -43,6 +43,20 @@ python3 Tools/setup-parakeet.py
 Tools/test
 ```
 
+## Measure visual targeting
+
+Check whether a change or a new model helps Ceramic find named controls. This uses public screenshots, never your screen, and clicks nothing. The quick set downloads about 75 MB. It needs an installed Ceramic with Dexter downloaded.
+
+```sh
+python3 Tools/benchmark-pointing.py --save before
+# Make a change, then:
+python3 Tools/benchmark-pointing.py --compare before
+```
+
+Use `--no-model` to check label reading alone and `--full` for every case, which takes longer and downloads about 500 MB. Dexter rests between cases to limit GPU load. Change that with `--pause`.
+
+To try another model, write the cases with `--export cases.jsonl`. Save its answers as one `{"id": "…", "x": 12, "y": 34}` or `{"id": "…", "none": true}` per line, then score them with `--points answers.jsonl`. Use the same `--full` setting for both. Results and images stay in `.cache`.
+
 ## Build the app
 
 Start in the repository after running `swift package resolve`. Install [uv](https://docs.astral.sh/uv/) and allow several gigabytes of free space. The build tools fetch and check both speech and vision inputs, including the Dexter checkpoint. The app bundles speech and downloads the optional visual checkpoint separately when requested.
