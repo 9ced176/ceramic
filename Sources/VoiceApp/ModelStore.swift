@@ -61,6 +61,29 @@ extension Assets {
         if !visual && Self.embeddedVoice { return true }
         return Self.completeGroup(at: modelRoot, visual: visual)
     }
+    /// Dexter was replaced by Deixis and can no longer be used. Once Deixis is
+    /// installed, remove only Dexter's folder from earlier model inventories.
+    static func removeReplacedModel(store: URL) {
+        let files = FileManager.default
+        let folders = (try? files.contentsOfDirectory(at: store.deletingLastPathComponent(),
+                                                      includingPropertiesForKeys: nil)) ?? []
+        func isFolder(_ url: URL) -> Bool {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            return values?.isDirectory == true && values?.isSymbolicLink != true
+        }
+        for folder in folders where folder.lastPathComponent != store.lastPathComponent
+            && folder.lastPathComponent.matches("^[0-9a-f]{16}$") != nil && isFolder(folder) {
+            let old = folder.appendingPathComponent("Dexter", isDirectory: true)
+            guard isFolder(old) else { continue }
+            try? files.removeItem(at: old)
+            // Speech files from an older version can share this folder.
+            if (try? files.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? files.removeItem(at: folder) }
+        }
+    }
+    func removeReplacedModel() {
+        guard root == Self.bundled.root, let store = Self.store, hasDeixis else { return }
+        DispatchQueue.global(qos: .utility).async { Self.removeReplacedModel(store: store) }
+    }
     private static func completeGroup(at modelRoot: URL, visual: Bool) -> Bool {
         let group = Self.files.filter { $0.visual == visual }
         return !group.isEmpty && group.allSatisfy { item in
@@ -84,7 +107,10 @@ extension MacModel {
                     try await item.install(in: store)
                 }
                 guard assets.complete(visual: visual) else { throw MacIssue("Some model files are missing.") }
-                if visual { deixisState = .ready }
+                if visual {
+                    deixisState = .ready
+                    assets.removeReplacedModel()
+                }
                 downloadStatus = visual ? "Vision is ready." : "Speech is ready."
             } catch {
                 downloadStatus = Task.isCancelled ? "Download stopped. Retry to resume." : error.localizedDescription

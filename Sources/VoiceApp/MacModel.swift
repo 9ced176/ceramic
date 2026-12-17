@@ -215,6 +215,7 @@ final class MacModel: ObservableObject {
     func start() {
         active = true
         guard !isolated else { return }
+        assets.removeReplacedModel()
         // Limit AX latency. A hung
         // target must not hang the microphone controls or the stop shortcut.
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.22)

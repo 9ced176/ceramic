@@ -297,4 +297,30 @@ import Testing
         policy.deixis = true
         #expect(try JSONDecoder().decode(ControlPolicy.self, from: JSONEncoder().encode(policy)) == policy)
     }
+
+    @Test func replacedModelCleanupTouchesOnlyDexter() throws {
+        let files = FileManager.default
+        let base = files.temporaryDirectory.appendingPathComponent("models-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: base) }
+        let models = base.appendingPathComponent("Models")
+        func add(_ path: String) throws {
+            let file = models.appendingPathComponent(path)
+            try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data([1]).write(to: file)
+        }
+        func exists(_ path: String) -> Bool { files.fileExists(atPath: models.appendingPathComponent(path).path) }
+        let current = "00000000000000aa", old = "00000000000000bb", shared = "00000000000000cc", linked = "00000000000000dd"
+        for path in [current + "/Deixis/weights/a", current + "/Dexter/a", old + "/Dexter/weights/a",
+                     shared + "/Dexter/a", shared + "/ultra/a", "Mine/Dexter/a"] { try add(path) }
+        let outside = base.appendingPathComponent("outside")
+        try files.createDirectory(at: outside, withIntermediateDirectories: true)
+        try Data([1]).write(to: outside.appendingPathComponent("keep"))
+        try files.createDirectory(at: models.appendingPathComponent(linked), withIntermediateDirectories: true)
+        try files.createSymbolicLink(at: models.appendingPathComponent(linked + "/Dexter"), withDestinationURL: outside)
+
+        Assets.removeReplacedModel(store: models.appendingPathComponent(current))
+        #expect(!exists(old) && !exists(shared + "/Dexter") && exists(shared + "/ultra/a"))
+        #expect(exists(current + "/Deixis/weights/a") && exists(current + "/Dexter/a") && exists("Mine/Dexter/a"))
+        #expect(files.fileExists(atPath: outside.appendingPathComponent("keep").path))
+    }
 }
