@@ -521,9 +521,10 @@ final class Desktop: DesktopService {
                 if labels.isEmpty && (!policy.cloudVision || !policy.planner) { throw error }
             }
         }
-        if point == nil, let labelBox = labels.first {
-            point = CGPoint(x: labelBox.midX, y: labelBox.midY)
-            method = "On-device text recognition"
+        if let text = labels.first {
+            let spot = frame.mapping.target(label: text, pointer: point, appID: identifier)
+            point = spot.point
+            if spot.usesLabel { method = "On-device text recognition" }
         }
         if point == nil, policy.cloudVision, policy.planner {
             // Even with Whole Screen selected, never upload the full desktop.
@@ -538,9 +539,6 @@ final class Desktop: DesktopService {
         let safeScene = frame
         guard let point, safeScene.windowBounds.contains(safeScene.global(point)) else {
             throw MacIssue("I couldn’t identify “\(label)”. Try describing its position.")
-        }
-        if let text = labels.first, !safeScene.mapping.agreesWithLabel(text, at: point, appID: identifier) {
-            throw MacIssue("The label and pointer disagree. I didn’t click.")
         }
         return try marked(safeScene, point: point, label: label, method: method, app: app, identity: identity, pointOnly: pointOnly)
     }

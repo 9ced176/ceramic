@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 import ScreenCaptureKit
-import Vision
 
 struct ControlLabel: Equatable {
     let names: [String]
@@ -76,6 +75,14 @@ extension Mapping {
         let gap = (text.minY - point.y) * display.heightPt / Double(shotH)
         return gap <= 18
     }
+
+    /// A single exact label outranks the pointing model, which often misses
+    /// named controls. Keep the model's point when it agrees, since it can be
+    /// on the control beside the text. The user still confirms the marked spot.
+    func target(label: CGRect, pointer: CGPoint?, appID: String) -> (point: CGPoint, usesLabel: Bool) {
+        if let pointer, agreesWithLabel(label, at: pointer, appID: appID) { return (pointer, false) }
+        return (CGPoint(x: label.midX, y: label.midY), true)
+    }
 }
 
 struct VisualFrame {
@@ -121,23 +128,15 @@ struct VisualFrame {
             && Self.samePixels(patch(near: point), other.patch(near: point))
     }
 
-    /// Check for duplicate visible labels and obvious disagreement before an
-    /// inference-only click. The Vision recognition request runs on device.
+    /// Find every exact visible label before an inference-only click. One match
+    /// decides the target and several are ambiguous. Recognition runs on device.
     func visibleLabels(matching phrase: String) async throws -> [CGRect] {
         let name = phrase.folded
         guard name.count >= 2 else { return [] }
         return try await DispatchQueue.global(qos: .userInitiated).work { stop in
-            let ocr = VNRecognizeTextRequest()
-            ocr.recognitionLevel = .fast
-            ocr.usesLanguageCorrection = false
-            try VNImageRequestHandler(cgImage: self.image).perform([ocr])
+            let lines = try LabelReader.shared.lines(in: self.image)
             try stop.check()
-            return (ocr.results ?? []).compactMap { line -> CGRect? in
-                guard let text = line.topCandidates(1).first?.string, text.folded == name else { return nil }
-                let r = line.boundingBox
-                return CGRect(x: r.minX * CGFloat(self.width), y: (1 - r.maxY) * CGFloat(self.height),
-                              width: r.width * CGFloat(self.width), height: r.height * CGFloat(self.height))
-            }
+            return lines.filter { $0.text.folded == name }.map(\.box)
         }
     }
 }
