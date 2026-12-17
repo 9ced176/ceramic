@@ -94,6 +94,8 @@ for key, value in build_time_vars.items():
         build_time_vars[key] = value.replace("@RUNTIME_PREFIX@", sys.base_prefix)
 """
             config.write_text(source)
+        if str(Path.home()) in source:
+            raise ValueError("The interpreter records another local path. Reinstall it with prepare-assets.py --fetch.")
     for widget in (stdlib / "lib-dynload").glob("_tkinter*"):
         widget.unlink()
     site = stdlib / "site-packages"
