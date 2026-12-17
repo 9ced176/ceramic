@@ -41,8 +41,9 @@ final class Desktop: DesktopService {
             }
             guard ["dea", "deer", "dee ah", "dea browser", "deer browser", "dee ah browser"].contains(heard.folded)
             else { return steps }
-        } else if Language.short(words).folded == "opendr" {
-            heard = "OpenDR"
+        } else if ["opendr", "opendia"].contains(Language.short(words).folded) {
+            // The recognizer can join the verb to this short name.
+            heard = Language.short(words)
         } else { return steps }
         guard installedTarget(heard) == nil, (try? target("Dia").1) == AppNames.dia else { return steps }
         CommandEvent.appAlias.record()

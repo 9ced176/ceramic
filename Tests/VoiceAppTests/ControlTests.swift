@@ -232,6 +232,13 @@ import Testing
         #expect(Desktop.directSteps("Don't open Deer.", spoken: true) == Language.direct("Don't open Deer."))
         #expect(Desktop.directSteps("Open Deer and send a message.", spoken: true) == nil)
         #expect(Desktop.directSteps("Open Deer Park", spoken: true) == [.desktop(.open("Deer Park"))])
+        for joined in ["OpenDia", "OpenDR"] {
+            #expect(Desktop.directSteps("Type \(joined)", spoken: true) == [.desktop(.insert(joined))])
+            #expect(Desktop.directSteps(joined, spoken: false) == Language.direct(joined))
+            if (try? Desktop.target("Dia").1) == AppNames.dia {
+                #expect(Desktop.directSteps(joined, spoken: true) == [.desktop(.open("Dia"))])
+            }
+        }
         #expect(AppNames.normalized("the Dia browser") == "Dia")
         #expect(AppNames.normalized("D.I.A.") == "Dia")
     }
