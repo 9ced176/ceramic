@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-final class Dexter: @unchecked Sendable {
+final class Deixis: @unchecked Sendable {
     enum State: String { case ready = "Ready", loading = "Loading…", warm = "Warm", missing = "Missing files", failed = "Check model" }
     let assets: Assets
     let idleSeconds: Double
@@ -17,17 +17,17 @@ final class Dexter: @unchecked Sendable {
     }
     private func prepare(_ stop: StopToken) throws -> PrivateProcess {
         idle?.cancel()
-        guard assets.hasDexter else { status(.missing); throw MacIssue("Dexter’s local files are missing.") }
+        guard assets.hasDeixis else { status(.missing); throw MacIssue("Deixis’s local files are missing.") }
         if let worker, worker.running { return worker }
         status(.loading)
         var env = ["PATH": "/usr/bin:/bin", "HOME": NSTemporaryDirectory(),
                    "TMPDIR": NSTemporaryDirectory(), "LANG": "en_US.UTF-8"]
         env["HF_HOME"] = NSTemporaryDirectory() + "/voice-offline"
         let next = try PrivateProcess(assets.python.path, ["-B", "-I", "-u", assets.worker.path, assets.visionWeights.path],
-                                      directory: assets.dexter, env: env, label: "Dexter")
+                                      directory: assets.deixis, env: env, label: "Deixis")
         guard try next.line(until: Timebase.now + 90, stop: stop)["ready"] as? Bool == true else {
             next.close()
-            throw MacIssue("Dexter couldn’t load its checkpoint.")
+            throw MacIssue("Deixis couldn’t load its checkpoint.")
         }
         self.worker = next
         status(.warm)
@@ -39,7 +39,7 @@ final class Dexter: @unchecked Sendable {
         idle = nil
         worker?.close()
         worker = nil
-        status(assets.hasDexter ? .ready : .missing)
+        status(assets.hasDeixis ? .ready : .missing)
     }
     private func scheduleIdle() {
         generation += 1
@@ -65,24 +65,24 @@ final class Dexter: @unchecked Sendable {
         }
     }
     func locate(label: String, in frame: VisualFrame) async throws -> CGPoint? {
-        try await locate("Click the \(label).", jpeg: frame.jpeg(), width: frame.width, height: frame.height)
+        try await locate(label, jpeg: frame.jpeg(), width: frame.width, height: frame.height)
     }
-    func locate(_ prompt: String, jpeg: Data, width: Int, height: Int) async throws -> CGPoint? {
-        guard (1...512).contains(prompt.count), !jpeg.isEmpty, jpeg.count < 11_000_000,
+    func locate(_ target: String, jpeg: Data, width: Int, height: Int) async throws -> CGPoint? {
+        guard (1...512).contains(target.count), !jpeg.isEmpty, jpeg.count < 11_000_000,
               width > 1, height > 1 else { throw MacIssue("Invalid image or pointer instruction.") }
         return try await queue.work { stop -> CGPoint? in
             do {
                 let worker = try self.prepare(stop)
                 let deadline = Timebase.now + 18
-                try worker.write(["jpeg": jpeg.base64EncodedString(), "instruction": prompt], until: deadline, stop: stop)
+                try worker.write(["jpeg": jpeg.base64EncodedString(), "target": target], until: deadline, stop: stop)
                 let response = try worker.line(until: deadline, stop: stop)
                 self.scheduleIdle()
-                if ["unavailable", "outside", "unexpected gesture", "invalid", "no target"].contains(response.string("error")) {
+                if ["outside", "invalid", "no target"].contains(response.string("error")) {
                     return nil
                 }
                 guard let x = response["x"] as? Int, let y = response["y"] as? Int,
                       (0..<width).contains(x), (0..<height).contains(y) else {
-                    throw MacIssue("Dexter did not return a valid point.")
+                    throw MacIssue("Deixis did not return a valid point.")
                 }
                 return CGPoint(x: x, y: y)
             } catch {

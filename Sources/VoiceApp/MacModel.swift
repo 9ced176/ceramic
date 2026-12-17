@@ -8,7 +8,7 @@ final class MacModel: ObservableObject {
     let assets: Assets
     let codex: Codex
     let speech: LocalSpeech
-    let dexter: Dexter
+    let deixis: Deixis
     let desktop: DesktopService
     let conversation: Conversation
     let keys = VoiceKeys()
@@ -38,7 +38,7 @@ final class MacModel: ObservableObject {
             if settings.enabled != oldValue.enabled || relevant != oldValue.policy ||
                 settings.keys != oldValue.keys || settings.externalControl != oldValue.externalControl {
                 stop(clear: true)
-                if !settings.enabled || !settings.policy.dexter { dexter.unload() }
+                if !settings.enabled || !settings.policy.deixis { deixis.unload() }
                 if !settings.enabled { Task { await speech.unload() } }
                 if settings.keys != oldValue.keys || settings.enabled != oldValue.enabled { registerKeys() }
             }
@@ -48,21 +48,21 @@ final class MacModel: ObservableObject {
     }
     @Published var permissions = AccessState()
     @Published var codexStatus: ChatGPTPlan.SignIn = .unchecked
-    @Published var dexterState: Dexter.State
+    @Published var deixisState: Deixis.State
     @Published var keyConflicts = [String]()
     @Published var startsAtLogin = false
     @Published var loginNote: String?
     @Published var modelCheck = ""
-    @Published var dexterCheck = ""
+    @Published var deixisCheck = ""
     @Published var modelDownload: Task<Void, Never>?
     @Published var downloadStatus = ""
     @Published var restartingForUpdate = false
     var canRestartForUpdate: Bool {
         mode == nil && !busy && !capturing && !speaking && !commandEntryOpen && external == nil &&
         !conversation.waiting && feedback?.kind != .question && approval == nil && recovery == nil &&
-        feedback?.copyableDraft == nil && !keyRecording && !checkingIntegration && !checkingPlan && !testingDexter && modelDownload == nil
+        feedback?.copyableDraft == nil && !keyRecording && !checkingIntegration && !checkingPlan && !testingDeixis && modelDownload == nil
     }
-    @Published var testingDexter = false
+    @Published var testingDeixis = false
     @Published var checkingPlan = false
     @Published var integrationCheck = ""
     @Published var checkingIntegration = false
@@ -151,9 +151,9 @@ final class MacModel: ObservableObject {
     var canRequest: Bool {
         canReceive && !commandEntryOpen && settings.externalControl && permissions.keys && permissions.accessibility
     }
-    var dexterLabel: String {
-        if !Assets.supportsDexter { return "Requires macOS 27" }
-        return settings.policy.dexter ? dexterState.rawValue : "Off"
+    var deixisLabel: String {
+        if !Assets.supportsDeixis { return "Requires macOS 27" }
+        return settings.policy.deixis ? deixisState.rawValue : "Off"
     }
     var shortStatus: String {
         if !settings.enabled { return "Off" }
@@ -192,10 +192,10 @@ final class MacModel: ObservableObject {
         self.codex = codex
         let planner = Planner(codex: codex)
         self.speech = LocalSpeech(assets: assets)
-        let dexter = Dexter(assets: assets)
-        self.dexter = dexter
-        self.dexterState = assets.hasDexter ? .ready : .missing
-        let desktop = screen ?? Desktop(dexter: dexter, planner: planner)
+        let deixis = Deixis(assets: assets)
+        self.deixis = deixis
+        self.deixisState = assets.hasDeixis ? .ready : .missing
+        let desktop = screen ?? Desktop(deixis: deixis, planner: planner)
         self.desktop = desktop
         self.conversation = workflow ?? Conversation(planner: planner, desktop: desktop, mail: Superhuman(codex: codex),
                                      t3: T3(), ledger: Receipts(storage: storage),
@@ -206,7 +206,7 @@ final class MacModel: ObservableObject {
             conversation.observeScreen = { try await ScreenContext.observe($0, policy: $1, planner: planner) }
         }
         conversation.onProgress = { [weak self] label in self?.working = label }
-        dexter.onState = { [weak self] state in self?.dexterState = state }
+        deixis.onState = { [weak self] state in self?.deixisState = state }
         voice.onChange = { [weak self] talking in self?.speaking = talking }
         keys.action = { [weak self] action in self?.handle(action) }
         keys.busy = { [weak self] in self?.busy == true }
@@ -256,14 +256,14 @@ final class MacModel: ObservableObject {
         keys.stop()
         helper?.close()
         subscriptions.removeAll()
-        dexter.unload()
+        deixis.unload()
     }
     private func suspend(_ reason: Pause) {
         guard pauses.insert(reason).inserted, pauses.count == 1 else { return }
         stop(clear: true)
         closeCommand()
         keys.stop()
-        dexter.unload()
+        deixis.unload()
         Task { await speech.unload() }
     }
     private func resume(_ reason: Pause) {
@@ -299,14 +299,14 @@ final class MacModel: ObservableObject {
             catch { modelCheck = (error as? MacIssue)?.message ?? "Couldn’t verify the plan." }
         }
     }
-    func checkDexter() {
-        guard !isolated, mode == nil, !testingDexter, settings.policy.dexter else { return }
-        testingDexter = true
-        dexterCheck = ""
+    func checkDeixis() {
+        guard !isolated, mode == nil, !testingDeixis, settings.policy.deixis else { return }
+        testingDeixis = true
+        deixisCheck = ""
         Task {
-            defer { testingDexter = false }
-            do { dexterCheck = try await DexterProbe.check(dexter, full: false) }
-            catch { dexterCheck = (error as? MacIssue)?.message ?? "Couldn’t check local targeting." }
+            defer { testingDeixis = false }
+            do { deixisCheck = try await DeixisProbe.check(deixis, full: false) }
+            catch { deixisCheck = (error as? MacIssue)?.message ?? "Couldn’t check local targeting." }
         }
     }
     func checkIntegrations() {
@@ -508,7 +508,7 @@ final class MacModel: ObservableObject {
         case .emergency, .lostTap:
             stop(clear: true)
             closeCommand()
-            dexter.unload()
+            deixis.unload()
             if action == .lostTap {
                 refreshPermissions()
                 if !permissions.keys { show(.failure("Shortcuts stopped. Check Input Monitoring in Settings.")) }

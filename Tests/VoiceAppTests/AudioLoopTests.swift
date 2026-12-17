@@ -152,7 +152,7 @@ struct AudioLoopTests {
         #expect(rig.fixture.string == rig.inserts.joined())
         #expect(rig.h.t3.started.isEmpty && rig.h.mail.queries.isEmpty && rig.h.mail.sends.isEmpty)
         #expect(rig.h.planner.requests.isEmpty && rig.h.screen.prepared.isEmpty)
-        #expect(await rig.model.dexter.livePID() == nil)
+        #expect(await rig.model.deixis.livePID() == nil)
     }
 
     @Test(.enabled(if: folder != nil))

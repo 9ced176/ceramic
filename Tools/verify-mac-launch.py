@@ -113,7 +113,7 @@ def inventory(bundle):
     expect(records == json.loads((ROOT / "Resources/Models.json").read_text()), "Unexpected model manifest")
     identities = {item["path"]:item["sha"] for item in records}
     inputs = json.loads((ROOT / "Tools/visual-assets.json").read_text())
-    expect(all(identities.get("Dexter/weights/" + name) == sha for name,sha in inputs.items()), "Visual digests")
+    expect(all(identities.get("Deixis/weights/" + name) == sha for name,sha in inputs.items()), "Visual digests")
     count = sum(len(item["files"]) for item in manifest.values())
     expect(len(identities) == count + len(inputs), "Unexpected model count")
     for group, model in manifest.items():
@@ -127,20 +127,20 @@ def inventory(bundle):
                 for block in iter(lambda: data.read(2**20), b""):
                     sha.update(block)
             expect(sha.hexdigest() == digest, "Bundled speech mismatch " + name)
-    expect(not (resources / "Dexter/weights").exists(), "Optional vision model inside app")
+    expect(not (resources / "Deixis/weights").exists(), "Optional vision model inside app")
     expect((rootPath := bundle / "Contents/Helpers/CeramicUpdater").is_file(), "Missing updater")
     expect((resources / "Licenses/Sparkle.txt").is_file(), "Missing Sparkle license")
     expect(
-        (resources / "Dexter/point.py").read_bytes() == (ROOT / "Tools/point.py").read_bytes(),
-        "Dexter worker differs from source",
+        (resources / "Deixis/point.py").read_bytes() == (ROOT / "Tools/point.py").read_bytes(),
+        "Deixis worker differs from source",
     )
-    print(f"Verified {count} speech entries, {len(inputs)} Dexter entries and the worker.", flush=True)
+    print(f"Verified {count} speech entries, {len(inputs)} Deixis entries and the worker.", flush=True)
 
 
 def verify_licenses(assets):
     expect((assets / "Licenses/Ceramic.txt").read_bytes() == (ROOT / "LICENSE").read_bytes(),
            "Missing or stale Ceramic license")
-    site = assets / "Dexter/lib/python3.13/site-packages"
+    site = assets / "Deixis/lib/python3.13/site-packages"
     installed = set()
     for directory in site.glob("*.dist-info"):
         with (directory / "METADATA").open("rb") as stream:
@@ -157,7 +157,7 @@ def verify_licenses(assets):
                 expect((base / item).is_file() and (base / item).stat().st_size, "Missing notice for " + name)
     expect(installed == recorded, f"Review changes to runtime packages {installed ^ recorded}")
     for item in ["Licenses/FluidAudio.txt", "Licenses/Silero-VAD.txt", "Licenses/Attribution.txt",
-                 "Licenses/DexterModel.txt", "Dexter/lib/python3.13/LICENSE.txt"]:
+                 "Licenses/DeixisModel.md", "Licenses/Supplemental/deixis.txt", "Deixis/lib/python3.13/LICENSE.txt"]:
         expect((assets / item).is_file(), "Missing " + item)
     print(f"Verified {len(installed)} runtime records and packaged notice paths.", flush=True)
 

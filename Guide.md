@@ -1,6 +1,6 @@
 # Getting started with Ceramic
 
-Open Ceramic.app and choose Settings from the celadon and white orb in the menu bar. Allow Ceramic to use the microphone. In System Settings → Privacy & Security → Accessibility, allow Ceramic to control this Mac. Speech recognition is included and runs on this Mac. The optional Dexter model requires macOS 27 or later. Try the practice field before dictating in another app. If shortcuts remain unavailable, allow Input Monitoring. Screen Recording is optional for visual assistance.
+Open Ceramic.app and choose Settings from the celadon and white orb in the menu bar. Allow Ceramic to use the microphone. In System Settings → Privacy & Security → Accessibility, allow Ceramic to control this Mac. Speech recognition is included and runs on this Mac. The optional Deixis model requires macOS 27 or later. Try the practice field before dictating in another app. If shortcuts remain unavailable, allow Input Monitoring. Screen Recording is optional for visual assistance.
 
 Hold Control + Option in a text field to dictate. Release to insert once. Double-tap for hands-free dictation or commands. Hold Control + Option + C to give a command, press Control + Option + D to start or finish extended dictation, or press Control + Option + K to type a request. Press Escape twice to stop. Check the current app before repeating any action.
 

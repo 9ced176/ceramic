@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import VoiceApp
 
-/// Measures Ceramic's own label reading, Dexter and target choice on public
+/// Measures Ceramic's own label reading, Deixis and target choice on public
 /// screenshots. Run it with Tools/benchmark-pointing.py, which also scores it.
 @Suite struct PointingBenchmark {
     private static func setting(_ name: String) -> String? {
@@ -35,10 +35,10 @@ import Testing
         let output = URL(fileURLWithPath: try #require(Self.setting("OUTPUT")))
         let pause = Double(Self.setting("PAUSE") ?? "") ?? 0
         // Without a model folder, use supplied points or measure reading alone.
-        let dexter = Self.setting("ASSETS").map { Dexter(assets: Assets(root: URL(fileURLWithPath: $0))) }
-        if let dexter {
-            try #require(dexter.assets.hasDexter, "Dexter’s files are incomplete.")
-            try await dexter.warm()
+        let deixis = Self.setting("ASSETS").map { Deixis(assets: Assets(root: URL(fileURLWithPath: $0))) }
+        if let deixis {
+            try #require(deixis.assets.hasDeixis, "Deixis’s files are incomplete.")
+            try await deixis.warm()
         }
         // Let macOS prepare the accurate text model first, so every case uses it.
         let first = try frame(try #require(items.first).string("path"))
@@ -63,9 +63,9 @@ import Testing
             row["labels"] = labels.count
 
             var pointer: CGPoint?
-            if let dexter {
+            if let deixis {
                 let start = Timebase.now
-                pointer = try await dexter.locate(label: label, in: shot)
+                pointer = try await deixis.locate(label: label, in: shot)
                 let spent = Timebase.now - start
                 row["point"] = spent
                 try await Task.sleep(for: .seconds(spent * pause))
@@ -85,7 +85,7 @@ import Testing
                 fflush(stdout)
             }
         }
-        dexter?.unload()
+        deixis?.unload()
         try JSONSerialization.data(withJSONObject: rows).write(to: output, options: .atomic)
     }
 }

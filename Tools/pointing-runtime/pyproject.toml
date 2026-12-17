@@ -1,0 +1,27 @@
+# The private Python runtime for Tools/point.py. Build tools only, not a package.
+[project]
+name = "ceramic-pointing"
+version = "1"
+requires-python = "==3.13.*"
+dependencies = ["mlx-vlm==0.8.5", "mlx==0.32.5"]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
+# Deixis needs none of these. They serve audio, video, training and web features.
+override-dependencies = [
+    "datasets; sys_platform == 'never'",
+    "sentencepiece; sys_platform == 'never'",
+    "miniaudio; sys_platform == 'never'",
+    "mlx-audio; sys_platform == 'never'",
+    "opencv-python; sys_platform == 'never'",
+    "fastapi; sys_platform == 'never'",
+    "python-multipart; sys_platform == 'never'",
+    "starlette; sys_platform == 'never'",
+    "uvicorn; sys_platform == 'never'",
+    "websockets; sys_platform == 'never'",
+    "cryptography; sys_platform == 'never'",
+    "llguidance; sys_platform == 'never'",
+    "kernels; sys_platform == 'never'",
+    "hf-xet; sys_platform == 'never'",
+]

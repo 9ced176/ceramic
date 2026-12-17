@@ -162,15 +162,15 @@ struct SettingsSurface: View {
         Form {
             Section {
                 ForEach([false, true], id: \.self) { visual in
-                    let installed = visual ? model.assets.hasDexter : model.assets.hasVoice
+                    let installed = visual ? model.assets.hasDeixis : model.assets.hasVoice
                     HStack {
                         VStack(alignment: .leading) {
-                            Text(visual ? "Dexter vision · Optional" : "Parakeet speech")
-                            Text(visual ? "4.1 GB · Find controls in images" : "603 MB · Dictation and voice commands")
+                            Text(visual ? "Deixis vision · Optional" : "Parakeet speech")
+                            Text(visual ? "1.7 GB · Find controls in images" : "603 MB · Dictation and voice commands")
                                 .font(.callout).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if visual && !Assets.supportsDexter {
+                        if visual && !Assets.supportsDeixis {
                             Text("Requires macOS 27").foregroundStyle(.secondary)
                         } else if installed { Label("Installed", systemImage: "checkmark.circle") }
                         else {
@@ -417,18 +417,18 @@ struct SettingsSurface: View {
                 Text("A held command can listen for a requested answer or confirmation for up to 45 seconds. Wait for the reply to end before confirming, or say “cancel” at any time. Double-tap keeps listening until you say “stop listening”.")
             }
             Section {
-                Toggle("Use Dexter for local targeting", isOn: $model.settings.policy.dexter)
-                    .disabled(!Assets.supportsDexter)
+                Toggle("Use Deixis for local targeting", isOn: $model.settings.policy.deixis)
+                    .disabled(!Assets.supportsDeixis)
                 HStack {
-                    Text("Dexter · " + model.dexterLabel).foregroundStyle(.secondary)
+                    Text("Deixis · " + model.deixisLabel).foregroundStyle(.secondary)
                     Spacer()
-                    if model.testingDexter { ProgressView().controlSize(.small) }
-                    Button("Test Dexter") { model.checkDexter() }
-                        .disabled(!model.assets.hasDexter || model.testingDexter || !model.settings.policy.dexter || model.mode != nil)
+                    if model.testingDeixis { ProgressView().controlSize(.small) }
+                    Button("Test Deixis") { model.checkDeixis() }
+                        .disabled(!model.assets.hasDeixis || model.testingDeixis || !model.settings.policy.deixis || model.mode != nil)
                 }
-                if !model.dexterCheck.isEmpty { Text(model.dexterCheck).font(.callout) }
+                if !model.deixisCheck.isEmpty { Text(model.deixisCheck).font(.callout) }
             } footer: {
-                Text("The test uses a bundled sample image. Dexter unloads after three minutes without a control request.")
+                Text("The test uses a bundled sample image. Deixis unloads after three minutes without a control request.")
             }
         }.formStyle(.grouped)
     }

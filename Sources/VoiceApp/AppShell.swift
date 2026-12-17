@@ -218,13 +218,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         for app in AppChoice.available(model) {
             add(app.name, to: scope, picked: policy.scope == app.scope) { model.settings.policy.scope = app.scope }
         }
-        let dexter = group("Dexter · " + model.dexterLabel)
-        add("Use Dexter", to: dexter, picked: policy.dexter) { model.settings.policy.dexter.toggle() }
-        add("Test on a Sample…", to: dexter, enabled: policy.dexter && !model.testingDexter && model.mode == nil) { [weak self] in
+        let deixis = group("Deixis · " + model.deixisLabel)
+        add("Use Deixis", to: deixis, picked: policy.deixis) { model.settings.policy.deixis.toggle() }
+        add("Test on a Sample…", to: deixis, enabled: policy.deixis && !model.testingDeixis && model.mode == nil) { [weak self] in
             self?.showSettings(.control)
-            model.checkDexter()
+            model.checkDeixis()
         }
-        if model.dexterState == .warm { add("Unload Now", to: dexter) { model.dexter.unload() } }
+        if model.deixisState == .warm { add("Unload Now", to: deixis) { model.deixis.unload() } }
         if ipcFailed { add("T3 Desktop Unavailable", to: menu, enabled: false) }
         menu.addItem(.separator())
         add("Speak Replies", to: menu, picked: model.settings.speak) { model.settings.speak.toggle() }

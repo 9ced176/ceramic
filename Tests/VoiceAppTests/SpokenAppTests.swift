@@ -46,7 +46,7 @@ import Testing
         #expect(h.screen.ran.isEmpty && h.planner.requests.isEmpty)
         let model = MacModel(isolated: true)
         defer { model.shutdown() }
-        let desktop = Desktop(dexter: model.dexter, planner: h.planner)
+        let desktop = Desktop(deixis: model.deixis, planner: h.planner)
         var restricted = ControlPolicy()
         restricted.scope = .app(id: "com.apple.Safari", name: "Safari")
         await #expect(throws: MacIssue.self) { try await desktop.prepare(.open("Grok Bot"), policy: restricted) }

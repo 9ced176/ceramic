@@ -46,21 +46,21 @@ final class FeedbackProbe: @unchecked Sendable {
     }
 }
 
-enum DexterProbe {
+enum DeixisProbe {
     /// The sole inputs are the bundled synthetic controls and an offscreen
     /// composite. No Screen Recording permission or event posting required.
-    static func check(_ dexter: Dexter, full: Bool, log: (String) -> Void = { _ in }) async throws -> String {
+    static func check(_ deixis: Deixis, full: Bool, log: (String) -> Void = { _ in }) async throws -> String {
         let fail = MacIssue("The sample panel is unavailable.")
-        guard let image = NSBitmapImageRep(data: try Data(contentsOf: dexter.assets.testPanel))?.cgImage,
+        guard let image = NSBitmapImageRep(data: try Data(contentsOf: deixis.assets.testPanel))?.cgImage,
               image.width == 1280, image.height == 800 else { throw fail }
         let start = Timebase.now
-        try await dexter.warm()
-        log(String(format: "Dexter load %.3f s", Timebase.now - start))
+        try await deixis.warm()
+        log(String(format: "Deixis load %.3f s", Timebase.now - start))
         let initial = try jpeg(image)
         var durations: [Double] = []
         func test(_ instruction: String, data: Data, wide: Bool, expected: CGRect?) async throws {
             let t = Timebase.now
-            let found = try await dexter.locate(instruction, jpeg: data, width: wide ? 3440 : 1280, height: wide ? 1440 : 800)
+            let found = try await deixis.locate(instruction, jpeg: data, width: wide ? 3440 : 1280, height: wide ? 1440 : 800)
             let elapsed = Timebase.now - t
             durations.append(elapsed)
             let match = found.map { expected?.contains($0) == true } ?? (expected == nil)
@@ -68,7 +68,7 @@ enum DexterProbe {
             log(String(format: "%.3f s ", elapsed) + instruction + " → " + location + (match ? " ✓" : " ✗"))
             guard match else { throw MacIssue("Couldn’t verify \(instruction) on the sample panel.") }
         }
-        try await test("Click the \"Preview\" button.", data: initial, wide: false, expected: CGRect(x: 278, y: 587, width: 122, height: 30))
+        try await test("Preview button", data: initial, wide: false, expected: CGRect(x: 278, y: 587, width: 122, height: 30))
         if full {
             guard let ctx = CGContext(data: nil, width: 3440, height: 1440, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw fail }
@@ -78,10 +78,10 @@ enum DexterProbe {
             guard let wide = ctx.makeImage() else { throw fail }
             let wideData = try jpeg(wide)
             for (i, name) in ["Operating expenses", "Property photos", "Rent roll", "Tenant notes", "Cash flow"].enumerated() {
-                try await test("Click the checkbox next to \"\(name)\".", data: wideData, wide: true,
+                try await test("Checkbox next to \(name)", data: wideData, wide: true,
                                expected: CGRect(x: 1364, y: 626 + i * 46, width: 15, height: 15))
             }
-            try await test("Click the button labelled 'Foobar nowhere nonexistent'.", data: initial, wide: false, expected: nil)
+            try await test("Foobar nowhere nonexistent button", data: initial, wide: false, expected: nil)
         }
         let median = durations.sorted()[durations.count / 2]
         return (full ? "6 targets and 1 missing control verified" : "Sample button found") +

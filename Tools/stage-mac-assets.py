@@ -11,23 +11,7 @@ root = Path(__file__).resolve().parents[1]
 import os
 tools = Path(os.environ["VOICE_ASSETS"]).resolve()
 python = tools / "python" / "cpython-3.13.18-macos-aarch64-none"
-server = tools / "dexter" / "server"
-packages = server / ".venv" / "lib/python3.13/site-packages"
-# Imported by the MLX runner and its checkpoint processor, including the
-# CPU Torch pointer head. No installers, training dashboards or server CLI.
-runtime_modules = """
-PIL _distutils_hack _multiprocess accelerate aiohappyeyeballs aiohttp aiosignal
-anyio attr attrs av certifi charset_normalizer click cloudpickle datasets dateutil
-deepdiff diffusers dill draccus einops filelock frozenlist fsspec google h11
-httpcore httpx huggingface_hub idna imageio jinja2 lerobot markupsafe mergedeep
-mlx mpmath msgpack multidict multiprocess mypy_extensions.py numpy orderly_set
-packaging pandas propcache psutil pyarrow pydantic pydantic_core pygments
-regex requests rich safetensors serial sympy tokenizers torch torchgen torchvision
-tqdm transformers typing_extensions.py typing_inspect.py typing_inspection
-urllib3 vla_protocol websockets xxhash yaml yarl setuptools six.py
-""".split()
-
-
+packages = tools / "pointing/lib/python3.13/site-packages"
 def copy(source, destination):
     destination.parent.mkdir(parents=True, exist_ok=True)
     if source.is_dir():
@@ -71,19 +55,16 @@ def stage(dest):
     if dest.exists():
         raise SystemExit(f"Choose a fresh asset directory. {dest} already exists.")
     subprocess.run(["python3", root / "Tools/prepare-assets.py"], check=True)
-    model = tools / "dexter-model"
-    pointer = dest / "Dexter"
+    model = tools / "deixis-model"
+    pointer = dest / "Deixis"
     # Every new installation can listen offline. The much larger optional
     # visual checkpoint stays in Application Support across upgrades.
     for item in json.loads((root / "Resources/Models.json").read_text()):
         name = item["path"]
         if name.startswith(("ultra/", "vad/")):
             weights(tools / name, dest / name)
-    copy(model / "LICENSE", dest / "Licenses/DexterModel.txt")
-    copy(model / "README.md", dest / "Licenses/DexterModel.md")
+    copy(model / "README.md", dest / "Licenses/DeixisModel.md")
     copy(root / "Tools/point.py", pointer / "point.py")
-    for name in ("dexter_mlx", "dexter_model", "dexter_server"):
-        copy(server / "src" / name, pointer / name)
     copy(python / "bin/python3.13", pointer / "bin/python3.13")
     stdlib = pointer / "lib/python3.13"
     for path in (python / "lib/python3.13").iterdir():
@@ -116,23 +97,13 @@ for key, value in build_time_vars.items():
     for widget in (stdlib / "lib-dynload").glob("_tkinter*"):
         widget.unlink()
     site = stdlib / "site-packages"
-    for name in runtime_modules:
-        if (packages / name).exists():
-            copy(packages / name, site / name)
-    for dist in packages.glob("*.dist-info"):
-        # Some libraries (Transformers in particular) test for optional features
-        # via metadata, so retain only records corresponding to shipped code.
-        record = dist / "RECORD"
-        if record.exists() and any(
-            (site / row.split(",")[0].split("/")[0]).exists()
-            for row in record.read_text().splitlines()
-            if not row.startswith(".")
-        ):
-            copy(dist, site / dist.name)
+    # The locked environment holds only what the worker needs. See pointing-runtime.
+    for item in packages.iterdir():
+        if item.suffix != ".pth" and item.name not in ("__pycache__", "_virtualenv.py"):
+            copy(item, site / item.name)
     copy(root / "Resources/Controls.png", dest / "Controls.png")
     for name, path in [
         ("Ceramic", root),
-        ("Dexter", tools / "dexter"),
         ("FluidAudio", root / ".build/checkouts/FluidAudio"),
     ]:
         copy(path / "LICENSE", dest / "Licenses" / f"{name}.txt")

@@ -73,7 +73,7 @@ enum Access: String, CaseIterable, Identifiable {
         case .mic: "Listen while a voice mode is on."
         case .accessibility: "Allow \(AppIdentity.name) to control this Mac."
         case .keys: "Listen for shortcuts and the emergency stop."
-        case .screen: "Optional for finding controls with Dexter."
+        case .screen: "Optional for finding controls with Deixis."
         }
     }
 }

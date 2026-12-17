@@ -7,7 +7,7 @@ struct ModelFile: Decodable, Sendable {
     let sha: String
     let url: URL
 
-    var visual: Bool { path.hasPrefix("Dexter/") }
+    var visual: Bool { path.hasPrefix("Deixis/") }
 
     static func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -55,7 +55,7 @@ extension Assets {
     // directory only for a package without a complete embedded speech set.
     private static let embeddedVoice = completeGroup(at: bundled.root, visual: false)
     var speechRoot: URL { root != Self.bundled.root || Self.embeddedVoice ? root : modelRoot }
-    var visionWeights: URL { modelRoot.appendingPathComponent("Dexter/weights") }
+    var visionWeights: URL { modelRoot.appendingPathComponent("Deixis/weights") }
     func complete(visual: Bool) -> Bool {
         guard modelRoot != root else { return true }
         if !visual && Self.embeddedVoice { return true }
@@ -72,7 +72,7 @@ extension Assets {
 
 extension MacModel {
     func downloadModels(visual: Bool) {
-        guard !visual || Assets.supportsDexter else { downloadStatus = "Dexter requires macOS 27."; return }
+        guard !visual || Assets.supportsDeixis else { downloadStatus = "Deixis requires macOS 27."; return }
         guard !isolated, !busy, mode == nil, modelDownload == nil, let store = Assets.store else { return }
         let files = Assets.files.filter { $0.visual == visual }
         modelDownload = Task {
@@ -84,7 +84,7 @@ extension MacModel {
                     try await item.install(in: store)
                 }
                 guard assets.complete(visual: visual) else { throw MacIssue("Some model files are missing.") }
-                if visual { dexterState = .ready }
+                if visual { deixisState = .ready }
                 downloadStatus = visual ? "Vision is ready." : "Speech is ready."
             } catch {
                 downloadStatus = Task.isCancelled ? "Download stopped. Retry to resume." : error.localizedDescription

@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 enum Diagnostics {
     enum Mode {
-        case launch(Double), render(URL), speech([String]), feedback, dexter, connections, planning, cloud, tools
+        case launch(Double), render(URL), speech([String]), feedback, deixis, connections, planning, cloud, tools
     }
     static func parse(_ arguments: [String]) throws -> Mode? {
         let args = arguments.dropFirst().filter { !$0.hasPrefix("-psn_") }
@@ -18,7 +18,7 @@ enum Diagnostics {
             return .launch(duration)
         case "--render" where args.count == 2: return .render(URL(fileURLWithPath: args[1], isDirectory: true))
         case "--transcribe" where args.count > 1: return .speech(Array(args.dropFirst()))
-        case "--check-dexter": return .dexter
+        case "--check-deixis": return .deixis
         case "--check-feedback": return .feedback
         case "--check-connections": return .connections
         case "--check-planning": return .planning
@@ -37,14 +37,14 @@ enum Diagnostics {
                   menu.items.contains(where: { $0.title == "Quit " + AppIdentity.name }),
                   menu.items.contains(where: { $0.title == SectionName.examples.rawValue + "…" }),
                   menu.items.contains(where: { $0.title == "Settings…" }),
-                  menu.items.contains(where: { $0.title == "Dexter · " + model.dexterLabel }) else {
+                  menu.items.contains(where: { $0.title == "Deixis · " + model.deixisLabel }) else {
                 throw MacIssue("The installed assets or native menu are incomplete.")
             }
             print(String(format: "Isolated AppKit launch %.3f s · menu %d · bundled speech ready · mic and input off",
                          Timebase.now - since, menu.items.count))
             fflush(stdout)
             try await Task.sleep(for: .seconds(duration))
-            guard !model.capturing, model.mode == nil, !model.keys.active, await model.dexter.livePID() == nil else {
+            guard !model.capturing, model.mode == nil, !model.keys.active, await model.deixis.livePID() == nil else {
                 throw MacIssue("A background service started during the isolated launch.")
             }
             print("Isolated launch passed")
@@ -70,12 +70,12 @@ enum Diagnostics {
             await model.speech.unload()
         case .feedback:
             try await FeedbackProbe.check(model.speech)
-        case .dexter:
-            let pointer = Dexter(assets: model.assets, idleSeconds: 1.4)
-            let summary = try await DexterProbe.check(pointer, full: true, log: { print($0); fflush(stdout) })
-            guard let pid = await pointer.livePID() else { throw MacIssue("Dexter stopped during verification.") }
+        case .deixis:
+            let pointer = Deixis(assets: model.assets, idleSeconds: 1.4)
+            let summary = try await DeixisProbe.check(pointer, full: true, log: { print($0); fflush(stdout) })
+            guard let pid = await pointer.livePID() else { throw MacIssue("Deixis stopped during verification.") }
             try await Task.sleep(for: .seconds(2.2))
-            guard await pointer.livePID() == nil, kill(pid, 0) != 0, errno == ESRCH else { throw MacIssue("Dexter is still running.") }
+            guard await pointer.livePID() == nil, kill(pid, 0) != 0, errno == ESRCH else { throw MacIssue("Deixis is still running.") }
             print(summary + " · idle shutdown verified")
         case .tools:
             let status = await model.codex.status()

@@ -24,10 +24,10 @@ def manifest(assets):
             url = 'https://huggingface.co/{repo}/resolve/{revision}/'.format(**model)+name
             records.append(dict(path=path, size=size, sha=sha, url=url))
     for name, sha in json.loads((root/'visual-assets.json').read_text()).items():
-        path = 'Dexter/weights/'+name
+        path = 'Deixis/weights/'+name
         file = assets/path
         assert digest(file)==sha
-        url = 'https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/'+name
+        url = 'https://huggingface.co/eschatialabs/Deixis-0.8B/resolve/a700e9e219f3073061b338a54bedbbcb7894bba1/'+name
         records.append(dict(path=path, size=file.stat().st_size, sha=sha, url=url))
     return records
 

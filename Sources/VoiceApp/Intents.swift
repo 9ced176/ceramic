@@ -23,12 +23,16 @@ enum Scope: Equatable, Codable, Sendable {
 struct ControlPolicy: Equatable, Codable {
     var scope: Scope = .screen
     var guide = false
-    var dexter = true
+    var deixis = true
     var planner = true
     var cloudVision = false
     var account = ""
     var allowT3 = true
     var allowMail = true
+    // Keep the saved name, so a choice made before Deixis replaced Dexter still applies.
+    private enum CodingKeys: String, CodingKey {
+        case scope, guide, deixis = "dexter", planner, cloudVision, account, allowT3, allowMail
+    }
     func requireIntegration(for identifier: String) throws {
         if [AppNames.mail, AppNames.appleMail].contains(identifier) && !allowMail {
             throw MacIssue("Email commands are disabled in Settings.")

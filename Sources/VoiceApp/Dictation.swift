@@ -11,7 +11,6 @@ struct Vocabulary: Equatable, Sendable {
     T-three = T3
     Codex
     ChatGPT
-    Dexter
     GitHub
     SwiftUI
     """

@@ -44,9 +44,9 @@ struct Assets: Sendable {
         .appendingPathComponent("Assets", isDirectory: true))
     var voice: URL { speechRoot.appendingPathComponent("ultra", isDirectory: true) }
     var vad: URL { speechRoot.appendingPathComponent("vad/silero-vad-unified-256ms-v6.2.1.mlmodelc", isDirectory: true) }
-    var dexter: URL { root.appendingPathComponent("Dexter", isDirectory: true) }
-    var python: URL { dexter.appendingPathComponent("bin/python3.13") }
-    var worker: URL { dexter.appendingPathComponent("point.py") }
+    var deixis: URL { root.appendingPathComponent("Deixis", isDirectory: true) }
+    var python: URL { deixis.appendingPathComponent("bin/python3.13") }
+    var worker: URL { deixis.appendingPathComponent("point.py") }
     var testPanel: URL { root.appendingPathComponent("Controls.png") }
     var hasVoice: Bool {
         complete(visual: false) && [vad, voice.appendingPathComponent("Encoder.mlmodelc"), voice.appendingPathComponent("Decoder.mlmodelc"),
@@ -55,11 +55,11 @@ struct Assets: Sendable {
             && FileManager.default.isReadableFile(atPath: voice.appendingPathComponent("parakeet_v3_vocab.json").path)
     }
     // Bundled MLX and Metal wheels are built for macOS 27.
-    static var supportsDexter: Bool { ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 }
-    var hasDexter: Bool {
-        Self.supportsDexter && FileManager.default.isExecutableFile(atPath: python.path) &&
+    static var supportsDeixis: Bool { ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 }
+    var hasDeixis: Bool {
+        Self.supportsDeixis && FileManager.default.isExecutableFile(atPath: python.path) &&
         FileManager.default.isReadableFile(atPath: worker.path) &&
-        FileManager.default.isReadableFile(atPath: visionWeights.appendingPathComponent("pretrained_model/model.safetensors").path) && complete(visual: true)
+        FileManager.default.isReadableFile(atPath: visionWeights.appendingPathComponent("model.safetensors").path) && complete(visual: true)
     }
 }
 

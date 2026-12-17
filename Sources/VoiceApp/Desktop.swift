@@ -6,7 +6,7 @@ import Foundation
 /// window, element or local image patch and is checked again at commit.
 @MainActor
 final class Desktop: DesktopService {
-    let dexter: Dexter
+    let deixis: Deixis
     let planner: PlanningService
     private let halo = PointerHalo()
     private var gameWindow: (page: URL, owner: ProcessIdentity, window: AXUIElement)?
@@ -17,7 +17,7 @@ final class Desktop: DesktopService {
         }
         return ActiveSite.document(in: window)
     }
-    init(dexter: Dexter, planner: PlanningService) { self.dexter = dexter; self.planner = planner }
+    init(deixis: Deixis, planner: PlanningService) { self.deixis = deixis; self.planner = planner }
     func highlight(_ point: CGPoint?) { halo.show(point) }
 
     // Only correct a complete, spoken app request. An installed exact match wins.
@@ -499,8 +499,8 @@ final class Desktop: DesktopService {
             }
         case .none: break
         }
-        guard policy.dexter || (policy.cloudVision && policy.planner) else {
-            throw MacIssue("I can’t find that control in Accessibility. Enable Dexter to use visual targeting.")
+        guard policy.deixis || (policy.cloudVision && policy.planner) else {
+            throw MacIssue("I can’t find that control in Accessibility. Enable Deixis to use visual targeting.")
         }
         let frame = try await Sight.frame(for: app, identity: identity, wholeDisplay: false)
         let labels = try await frame.visibleLabels(matching: label)
@@ -512,10 +512,10 @@ final class Desktop: DesktopService {
         }
         guard labels.count <= 1 else { throw MacIssue("I see multiple matches. Describe the row or location.") }
         var point: CGPoint?
-        var method = "Dexter"
-        if policy.dexter && dexter.assets.hasDexter {
+        var method = "Deixis"
+        if policy.deixis && deixis.assets.hasDeixis {
             do {
-                point = try await dexter.locate(label: label, in: frame)
+                point = try await deixis.locate(label: label, in: frame)
             } catch {
                 try Task.checkCancellation()
                 if labels.isEmpty && (!policy.cloudVision || !policy.planner) { throw error }

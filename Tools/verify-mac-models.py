@@ -154,7 +154,7 @@ def benchmark(app, folder):
         require(not mismatches, f"Check speech changes in {mismatches}")
         run("--check-feedback")
         profile = normal_profile
-        run("--check-dexter")
+        run("--check-deixis")
         print(
             "Offline release checks passed with the checkout, development assets, T3, Codex and IP network unavailable."
         )

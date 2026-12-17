@@ -9,8 +9,7 @@ import subprocess
 import sys
 
 here = Path(__file__).resolve().parent
-revision = "959f53a545d23359ad28ee374ba9b7fcd1718692"
-model_revision = "145b45ae6225c1623f0da38c93705b7cb0a6a4c6"
+model_revision = "a700e9e219f3073061b338a54bedbbcb7894bba1"
 
 
 def run(*args, cwd=None):
@@ -28,34 +27,31 @@ def matches(path, expected):
 
 
 def prepare(cache, fetch):
-    checkout = cache / "dexter"
-    if fetch and not checkout.exists():
+    runtime = cache / "pointing"
+    base = cache / "python/cpython-3.13.18-macos-aarch64-none/bin/python3.13"
+    interpreter = runtime / "bin/python"
+    if fetch:
         cache.mkdir(parents=True, exist_ok=True)
-        run("git", "clone", "--no-checkout", "https://github.com/Steelman-Labs/dexter.git", checkout)
-        run("git", "checkout", "--detach", revision, cwd=checkout)
-    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip()
-    if head != revision or subprocess.check_output(["git", "status", "--porcelain"], cwd=checkout):
-        raise SystemExit("Use a clean Dexter checkout at " + revision)
-    server = checkout / "server"
-    interpreter = server / ".venv/bin/python"
-    if fetch and not (server / ".venv").exists():
         os.environ["UV_PYTHON_INSTALL_DIR"] = str(cache / "python")
-        run("uv", "python", "install", "3.13.18", cwd=server)
-        run("uv", "sync", "--frozen", "--no-dev", "--python", "3.13.18", cwd=server)
-    if not interpreter.is_file() or not (cache / "python/cpython-3.13.18-macos-aarch64-none/bin/python3.13").is_file():
-        raise SystemExit("Missing private CPython 3.13.18 environment")
-    model = cache / "dexter-model"
+        if not base.is_file():
+            run("uv", "python", "install", "3.13.18")
+        # Installs the exact hashed packages in uv.lock and removes any others.
+        os.environ["UV_PROJECT_ENVIRONMENT"] = str(runtime)
+        run("uv", "sync", "--frozen", "--project", here / "pointing-runtime", "--python", base)
+    if not interpreter.is_file() or not base.is_file():
+        raise SystemExit("Missing private CPython 3.13.18 environment. Run again with --fetch.")
+    model = cache / "deixis-model"
     inventory = json.loads((here / "visual-assets.json").read_text())
     for name, digest in inventory.items():
         path = model / name
         if fetch and not path.exists():
             run(interpreter, "-B", "-I", "-c",
                 "from huggingface_hub import hf_hub_download; import sys; "
-                "hf_hub_download('SteelmanLabs/Dexter-1-0.8B',sys.argv[1],revision=sys.argv[2],local_dir=sys.argv[3])",
+                "hf_hub_download('eschatialabs/Deixis-0.8B',sys.argv[1],revision=sys.argv[2],local_dir=sys.argv[3])",
                 name, model_revision, model)
         if not matches(path, digest):
             raise SystemExit("Missing or damaged model input " + name)
-    print("Verified Dexter revision and", len(inventory), "checkpoint files.")
+    print("Verified", len(inventory), "Deixis checkpoint files.")
     run(sys.executable, here / "setup-parakeet.py", *([] if fetch else ["--offline"]))
 
 

@@ -162,93 +162,51 @@
     "url": "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/b419383c55c110e2c9271fa6ee0ea83d03c70d96/silero-vad-unified-256ms-v6.2.1.mlmodelc/weights/weight.bin"
   },
   {
-    "path": "Dexter/weights/LICENSE",
-    "size": 11358,
-    "sha": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/LICENSE"
+    "path": "Deixis/weights/README.md",
+    "size": 24168,
+    "sha": "fbd3fa6c7cc91163ee639679490d8dbe4117b5c04e0ab3ebee8dc5038dfdbb72",
+    "url": "https://huggingface.co/eschatialabs/Deixis-0.8B/resolve/a700e9e219f3073061b338a54bedbbcb7894bba1/README.md"
   },
   {
-    "path": "Dexter/weights/README.md",
-    "size": 3593,
-    "sha": "d65529970d0a7507dd0a8b8768c2c5263d79ebe4ea1f759baedf93189113d765",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/README.md"
-  },
-  {
-    "path": "Dexter/weights/config.json",
-    "size": 26,
-    "sha": "8adea425017f5883b9a8ea1471edf623332891faf003e018a4356bdaed88d53f",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/config.json"
-  },
-  {
-    "path": "Dexter/weights/model_settings.json",
-    "size": 308,
-    "sha": "a8abcd35b70e40b2e25e99161fe21b9371439e6bf3884f3da1583630d0384d09",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/model_settings.json"
-  },
-  {
-    "path": "Dexter/weights/pretrained_model/config.json",
-    "size": 883,
-    "sha": "95caed4e8ce6f4f0ffd008975ebe009c558ef317a85d4a817bb670e5d35fa63e",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/pretrained_model/config.json"
-  },
-  {
-    "path": "Dexter/weights/pretrained_model/model.safetensors",
-    "size": 4433456944,
-    "sha": "55ba0e092d13f1369c4c2966d5d9c35be05011b38d0451a3bd19b5839fa13639",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/pretrained_model/model.safetensors"
-  },
-  {
-    "path": "Dexter/weights/pretrained_model/policy_preprocessor_step_5_normalizer_processor.safetensors",
-    "size": 368,
-    "sha": "3f72decee9d0bb0ae2d22153de5542b74efdc28b8c1eadd04c51876bf231101c",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/pretrained_model/policy_preprocessor_step_5_normalizer_processor.safetensors"
-  },
-  {
-    "path": "Dexter/weights/processor/chat_template.jinja",
+    "path": "Deixis/weights/chat_template.jinja",
     "size": 7755,
     "sha": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/chat_template.jinja"
+    "url": "https://huggingface.co/eschatialabs/Deixis-0.8B/resolve/a700e9e219f3073061b338a54bedbbcb7894bba1/chat_template.jinja"
   },
   {
-    "path": "Dexter/weights/processor/config.json",
-    "size": 2584,
-    "sha": "84670ee6ab7185bc4b4fe7a65a9d4fc86ea7196ec994b26fc6102b19887cca93",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/config.json"
+    "path": "Deixis/weights/config.json",
+    "size": 2636,
+    "sha": "cd58f33d47ce2d9532ee612dc10aed3fb325df1b7fd9930bafce469faf86d62d",
+    "url": "https://huggingface.co/eschatialabs/Deixis-0.8B/resolve/a700e9e219f3073061b338a54bedbbcb7894bba1/config.json"
   },
   {
-    "path": "Dexter/weights/processor/merges.txt",
-    "size": 3353259,
-    "sha": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/merges.txt"
+    "path": "Deixis/weights/generation_config.json",
+    "size": 116,
+    "sha": "4b3f636aff8f4146cedc7db7c7b1b58c0f9cfe5158fb011cf857e4eee360a1bf",
+    "url": "https://huggingface.co/eschatialabs/Deixis-0.8B/resolve/a700e9e219f3073061b338a54bedbbcb7894bba1/generation_config.json"
   },
   {
-    "path": "Dexter/weights/processor/preprocessor_config.json",
-    "size": 390,
-    "sha": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/preprocessor_config.json"
+    "path": "Deixis/weights/model.safetensors",
+    "size": 1706030528,
+    "sha": "242b04186cebdc9c036dd6f1999e37224306d0fecae37bb166550f2eb6f52033",
+    "url": "https://huggingface.co/eschatialabs/Deixis-0.8B/resolve/a700e9e219f3073061b338a54bedbbcb7894bba1/model.safetensors"
   },
   {
-    "path": "Dexter/weights/processor/tokenizer.json",
-    "size": 12807982,
-    "sha": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/tokenizer.json"
+    "path": "Deixis/weights/processor_config.json",
+    "size": 1220,
+    "sha": "bfbc24af59a3e73a9cd0653b8d4ae758dfaec4e3e6c15dfb1c6c8ee8d5683c85",
+    "url": "https://huggingface.co/eschatialabs/Deixis-0.8B/resolve/a700e9e219f3073061b338a54bedbbcb7894bba1/processor_config.json"
   },
   {
-    "path": "Dexter/weights/processor/tokenizer_config.json",
-    "size": 16709,
-    "sha": "49e2b6e395f959f077f1e992b338919c0d4a9732fc6e613995e06557f843500c",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/tokenizer_config.json"
+    "path": "Deixis/weights/tokenizer.json",
+    "size": 19989339,
+    "sha": "a5cd9732badce41de57e6efce8302930ded1c1188c5f81feb2bd6c24c4a1941f",
+    "url": "https://huggingface.co/eschatialabs/Deixis-0.8B/resolve/a700e9e219f3073061b338a54bedbbcb7894bba1/tokenizer.json"
   },
   {
-    "path": "Dexter/weights/processor/video_preprocessor_config.json",
-    "size": 385,
-    "sha": "7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/video_preprocessor_config.json"
-  },
-  {
-    "path": "Dexter/weights/processor/vocab.json",
-    "size": 6722759,
-    "sha": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003",
-    "url": "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6/processor/vocab.json"
+    "path": "Deixis/weights/tokenizer_config.json",
+    "size": 1507,
+    "sha": "7ff0211d20c398343cab1300beeb9e038ece910498ff279ecda9e3e5fd41026b",
+    "url": "https://huggingface.co/eschatialabs/Deixis-0.8B/resolve/a700e9e219f3073061b338a54bedbbcb7894bba1/tokenizer_config.json"
   }
 ]

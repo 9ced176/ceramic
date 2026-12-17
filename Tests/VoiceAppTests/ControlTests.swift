@@ -244,7 +244,7 @@ import Testing
         let (target, id) = try Desktop.target("Dia")
         #expect(id == "company.thebrowser.dia")
         #expect(target == .app(path: "/Applications/Dia.app"))
-        let desktop = Desktop(dexter: rig.model.dexter, planner: rig.h.planner)
+        let desktop = Desktop(deixis: rig.model.deixis, planner: rig.h.planner)
         var restricted = ControlPolicy()
         restricted.scope = .app(id: "com.apple.Safari", name: "Safari")
         await #expect(throws: MacIssue.self) { try await desktop.prepare(.open("Dia"), policy: restricted) }
@@ -287,6 +287,14 @@ import Testing
         }
         #expect(rig.inserts.isEmpty)
         #expect(rig.h.planner.requests.isEmpty)
-        #expect(await rig.model.dexter.livePID() == nil)
+        #expect(await rig.model.deixis.livePID() == nil)
+    }
+
+    @Test func localTargetingChoiceSurvivesTheModelChange() throws {
+        let saved = Data(#"{"scope":{"screen":{}},"guide":false,"dexter":false,"planner":true,"cloudVision":false,"account":"","allowT3":true,"allowMail":true}"#.utf8)
+        var policy = try JSONDecoder().decode(ControlPolicy.self, from: saved)
+        #expect(!policy.deixis && policy.planner)
+        policy.deixis = true
+        #expect(try JSONDecoder().decode(ControlPolicy.self, from: JSONEncoder().encode(policy)) == policy)
     }
 }

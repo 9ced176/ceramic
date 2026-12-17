@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure how often Ceramic picks the right spot for a named control.
 
-Runs the app's own label reading, Dexter and target choice on public
+Runs the app's own label reading, Deixis and target choice on public
 screenshots. Nothing on your screen is captured and nothing is clicked. The
 default set is small and pauses between model calls to leave the GPU free.
 """
@@ -110,16 +110,16 @@ def fetch(spec, names):
 
 
 def stage(app, folder):
-    """Use the installed Dexter runtime and weights with this checkout's worker."""
-    runtime = app / "Contents/Resources/Assets/Dexter"
+    """Use the installed Deixis runtime and weights with this checkout's worker."""
+    runtime = app / "Contents/Resources/Assets/Deixis"
     inventory = app / "Contents/Resources/Models.json"
     if not inventory.is_file():
         raise RuntimeError("Install Ceramic, choose a built copy with --app, or use --no-model.")
     digest = hashlib.sha256(inventory.read_bytes()).hexdigest()[:16]
-    weights = Path.home() / "Library/Application Support/DesktopVoice/Models" / digest / "Dexter/weights"
-    if not (runtime / "bin/python3.13").exists() or not (weights / "pretrained_model/model.safetensors").exists():
-        raise RuntimeError("Download Dexter in Ceramic's Settings → Models, or use --no-model.")
-    target = folder / "assets/Dexter"
+    weights = Path.home() / "Library/Application Support/DesktopVoice/Models" / digest / "Deixis/weights"
+    if not (runtime / "bin/python3.13").exists() or not (weights / "model.safetensors").exists():
+        raise RuntimeError("Download Deixis in Ceramic's Settings → Models, or use --no-model.")
+    target = folder / "assets/Deixis"
     target.mkdir(parents=True)
     for item in runtime.iterdir():
         if item.name not in ("point.py", "weights"):
@@ -204,7 +204,7 @@ def summarize(cases, rows, has_pointer):
     found = [rows[c["id"]]["labels"] for c in cases if c["kind"] == "label"]
     if found:
         print(f"\nLabel reader found {sum(n > 0 for n in found)} of {len(found)} named labels.")
-    for field, title in (("read", "Reading"), ("point", "Dexter")):
+    for field, title in (("read", "Reading"), ("point", "Deixis")):
         times = sorted(r[field] for r in rows.values() if field in r)
         if times:
             print(f"{title}: median {statistics.median(times):.2f} s, slowest 5% over {times[int(0.95 * (len(times) - 1))]:.2f} s")
@@ -236,13 +236,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--full", action="store_true", help="use every case instead of the quick set")
     parser.add_argument("--kind", choices=KINDS, help="use only one kind of case")
-    parser.add_argument("--no-model", action="store_true", help="measure label reading alone, without Dexter")
-    parser.add_argument("--points", type=Path, help="score another model's answers instead of running Dexter")
+    parser.add_argument("--no-model", action="store_true", help="measure label reading alone, without Deixis")
+    parser.add_argument("--points", type=Path, help="score another model's answers instead of running Deixis")
     parser.add_argument("--export", type=Path, help="write the cases and image paths for another model, then stop")
     parser.add_argument("--save", metavar="NAME", help="keep this result for later comparison")
     parser.add_argument("--compare", metavar="NAME", help="compare with a saved result")
     parser.add_argument("--pause", type=float, default=6, help="rest after each model call, as a multiple of its time")
-    parser.add_argument("--app", type=Path, default=APP, help="app that supplies the Dexter runtime")
+    parser.add_argument("--app", type=Path, default=APP, help="app that supplies the Deixis runtime")
     arguments = parser.parse_args()
     if arguments.points and arguments.no_model:
         parser.error("Choose --points or --no-model.")

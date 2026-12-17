@@ -1,7 +1,9 @@
-FluidAudio and the Dexter runtime are distributed under Apache 2.0.
-The separately downloaded Dexter-1 0.8B checkpoint from Steelman Labs includes the
-model card and license in Licenses/DexterModel.md and Licenses/DexterModel.txt.
-https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/tree/145b45ae6225c1623f0da38c93705b7cb0a6a4c6
+FluidAudio is distributed under Apache 2.0.
+The separately downloaded Deixis-0.8B checkpoint by Mert Kaya and Eschatia Labs
+is distributed under Apache 2.0. It is fine-tuned from Holo-3.1-0.8B by H Company,
+also under Apache 2.0. See Licenses/DeixisModel.md and Licenses/Supplemental/deixis.txt.
+https://huggingface.co/eschatialabs/Deixis-0.8B/tree/a700e9e219f3073061b338a54bedbbcb7894bba1
+https://huggingface.co/Hcompany/Holo-3.1-0.8B
 
 Parakeet Ultra Core ML by Fluid Inference, based on NVIDIA Parakeet,
 is distributed under Creative Commons Attribution 4.0 International.
